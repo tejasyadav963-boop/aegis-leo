@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AEGIS-LEO v6.0 | Flight Dynamics, SDA &amp; Launch Commit Console</title>
+  <title>AEGIS-LEO v6.1 | Flight Dynamics, SDA &amp; Launch Commit Console</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -31,7 +31,7 @@
       <div class="flex items-center gap-2">
         <span class="w-2 h-2 bg-sky-500 inline-block"></span>
         <span class="font-semibold tracking-[0.16em] text-[13px] text-white uppercase">AEGIS-LEO</span>
-        <span class="text-[10px] mono text-[#8b949e] border border-[#1e2633] px-1.5 py-0.5">FDS-6.0</span>
+        <span class="text-[10px] mono text-[#8b949e] border border-[#1e2633] px-1.5 py-0.5">FDS-6.1</span>
       </div>
       <div class="hidden xl:flex items-center gap-4 mono text-[10px] text-[#8b949e]">
         <span><i class="led bg-emerald-500 mr-1.5"></i>TLE: <b id="src-tle" class="text-white">SYNC</b></span>
@@ -60,7 +60,7 @@
       <div id="viewport" class="w-full h-full cursor-crosshair"></div>
       <div id="hover-tip" class="hidden absolute pointer-events-none panel px-2 py-1 mono text-[10px] text-white z-30"></div>
 
-      <!-- LAYERS -->
+      <!-- 3D LAYERS -->
       <div class="absolute top-3 left-3 panel p-2.5 w-52 z-10">
         <div class="flex items-center justify-between pb-1.5 mb-2 hb">
           <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">3D Layers (Click Dot)</span>
@@ -71,7 +71,8 @@
           <label class="flex items-center justify-between cursor-pointer"><span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#60a5fa]"></span>Constellations</span><input type="checkbox" checked onchange="toggleLayer('constellations', this.checked)" class="accent-blue-500" /></label>
           <label class="flex items-center justify-between cursor-pointer"><span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#facc15]"></span>Stations</span><input type="checkbox" checked onchange="toggleLayer('stations', this.checked)" class="accent-yellow-400" /></label>
           <label class="flex items-center justify-between cursor-pointer"><span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#ef4444]"></span>Tracked Debris</span><input type="checkbox" checked onchange="toggleLayer('debris', this.checked)" class="accent-red-500" /></label>
-          <label class="flex items-center justify-between cursor-pointer pt-1 ht"><span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#fde047] rounded-full"></span>Sun &amp; Moon</span><input type="checkbox" checked onchange="celGroup.visible=this.checked" class="accent-yellow-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer pt-1 ht"><span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#fde047] rounded-full"></span>Sun &amp; Moon</span><input type="checkbox" checked onchange="toggleCelestials(this.checked)" class="accent-yellow-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="flex items-center gap-2"><span class="w-2 h-2 bg-slate-200 rounded-full"></span>Live Clouds <span id="cloud-pct" class="mono text-[9px] text-[#8b949e]">--%</span></span><input type="checkbox" checked onchange="cloudsMesh.visible=this.checked" class="accent-slate-200" /></label>
         </div>
         <div class="mt-2 pt-2 ht flex items-center justify-between mono text-[10px] text-[#8b949e]">
           <span>RATE <b id="rate-lbl" class="text-white">1x</b></span>
@@ -83,7 +84,7 @@
         </div>
       </div>
 
-      <!-- PERSISTENT BOTTOM FLIGHT STRIP (SPACEX STYLE) -->
+      <!-- PERSISTENT BOTTOM FLIGHT STRIP -->
       <div class="absolute bottom-3 left-3 right-3 panel px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 mono text-[10px] z-10">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
           <div><span class="text-[#8b949e]">SITE</span> <b id="hud-site" class="text-white">SHAR</b></div>
@@ -155,7 +156,6 @@
           <p id="verdict-msg" class="text-[11px] text-[#8b949e] mt-1 leading-snug">Running live meteorological, shell density, and sustainability checks...</p>
         </div>
 
-        <!-- SUSTAINABILITY, SHELL CONGESTION & POWER BUDGET -->
         <div class="p-3.5 space-y-1.5">
           <span class="block text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">03 / Shell Congestion, 5-Yr De-Orbit &amp; Power</span>
           <div class="grid grid-cols-2 gap-1.5 mono text-[10px]">
@@ -258,6 +258,7 @@ const R_EARTH_KM = 6371, MU_EARTH = 398600.4418, C_KMS = 299792.458;
 let timeWarp = 1, simTime = new Date(), lastFrame = performance.now();
 let currentLat = 13.7199, currentLon = 80.2304, currentSite = "SDSC Sriharikota (ISRO)", liveKp = 2.3;
 let catalogFlat = [], selectedSatObj = null, selectedPathLine = null, inspectedMarker = null, footprintLine = null, breakupCloud = null;
+window.liveWindSpeed = 14;
 
 setInterval(() => { document.getElementById('hdr-utc').textContent = new Date().toISOString().substring(11, 19) + 'Z'; }, 1000);
 function switchTab(t) { ['launch','ops','traffic','fdir'].forEach(k => { document.getElementById('panel-'+k).classList.toggle('hidden', k!==t); document.getElementById('t-'+k).classList.toggle('active', k===t); }); }
@@ -278,7 +279,7 @@ function copyMissionLink() {
   if (p.has('preset')) document.getElementById('craft-preset').value = p.get('preset');
 })();
 
-// Textures
+// Procedural Textures
 function makeSunTex() {
   const c=document.createElement('canvas'); c.width=512; c.height=256; const x=c.getContext('2d');
   x.fillStyle='#ff8c00'; x.fillRect(0,0,512,256);
@@ -298,46 +299,70 @@ function makeMoonTex() {
   return new THREE.CanvasTexture(c);
 }
 
-// Scene
+// Scene Setup
 const vp=document.getElementById('viewport'), scene=new THREE.Scene();
-const camera=new THREE.PerspectiveCamera(42,vp.clientWidth/vp.clientHeight,0.05,500); camera.position.set(0,1.8,4.4);
+const camera=new THREE.PerspectiveCamera(42,vp.clientWidth/vp.clientHeight,0.05,500);
+camera.position.set(5.4,1.8,4.4);
 const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(vp.clientWidth,vp.clientHeight); renderer.setPixelRatio(Math.min(window.devicePixelRatio,2)); vp.appendChild(renderer.domElement);
-const controls=new THREE.OrbitControls(camera,renderer.domElement); controls.enableDamping=true; controls.minDistance=1.4; controls.maxDistance=18;
+const controls=new THREE.OrbitControls(camera,renderer.domElement); controls.enableDamping=true; controls.minDistance=1.4; controls.maxDistance=20;
 const sunLight=new THREE.DirectionalLight(0xfff7e6,1.55); scene.add(sunLight); scene.add(new THREE.AmbientLight(0x1e293b,0.45));
 
-// Stars
-const sGeo=new THREE.BufferGeometry(), sPos=new Float32Array(2400*3); for(let i=0;i<sPos.length;i++) sPos[i]=(Math.random()-0.5)*90;
+// Starfield
+const sGeo=new THREE.BufferGeometry(), sPos=new Float32Array(2400*3); for(let i=0;i<sPos.length;i++) sPos[i]=(Math.random()-0.5)*110;
 sGeo.setAttribute('position',new THREE.BufferAttribute(sPos,3)); scene.add(new THREE.Points(sGeo,new THREE.PointsMaterial({color:0xcbd5e1,size:0.06,transparent:true,opacity:0.7})));
 
-// Earth
+// Sun at center of ecliptic
+const sunBody=new THREE.Mesh(new THREE.SphereGeometry(0.42,32,32),new THREE.MeshBasicMaterial({map:makeSunTex()}));
+const sunCorona=makeGlow('rgba(255,245,200,0.95)','rgba(255,140,20,0.38)'); sunCorona.scale.set(2.4,2.4,1); sunBody.add(sunCorona);
+scene.add(sunBody);
+
+// Ecliptic revolution path ring around Sun
+const eclipticRing=new THREE.Mesh(new THREE.RingGeometry(5.38,5.42,128),new THREE.MeshBasicMaterial({color:0x334155,side:THREE.DoubleSide,transparent:true,opacity:0.25}));
+eclipticRing.rotation.x=Math.PI/2; scene.add(eclipticRing);
+
+// Earth System Group (revolves naturally around the Sun carrying Moon + Satellites)
+const earthSystem=new THREE.Group();
+scene.add(earthSystem);
+
 const earthMat=new THREE.MeshPhongMaterial({color:0xffffff,specular:0x1e293b,shininess:14});
 new THREE.TextureLoader().load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg',t=>{earthMat.map=t;earthMat.needsUpdate=true;},undefined,()=>{earthMat.color.setHex(0x13243a);});
-scene.add(new THREE.Mesh(new THREE.SphereGeometry(1,64,64),earthMat));
-scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.024,64,64),new THREE.MeshBasicMaterial({color:0x3b82f6,transparent:true,opacity:0.10,side:THREE.BackSide})));
+const earthMesh=new THREE.Mesh(new THREE.SphereGeometry(1,64,64),earthMat);
+earthMesh.rotation.z=23.44*Math.PI/180;
+earthSystem.add(earthMesh);
 
-// Sun & Moon
-const celGroup=new THREE.Group();
-const sunBody=new THREE.Mesh(new THREE.SphereGeometry(0.24,32,32),new THREE.MeshBasicMaterial({map:makeSunTex()}));
-const sunCorona=makeGlow('rgba(255,245,200,0.95)','rgba(255,140,20,0.38)'); sunCorona.scale.set(1.65,1.65,1); sunBody.add(sunCorona);
+// Moving Clouds Sphere (opacity & drift driven by live Open-Meteo data)
+const cloudsMat=new THREE.MeshPhongMaterial({transparent:true,opacity:0.45,depthWrite:false});
+new THREE.TextureLoader().load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_clouds_1024.png',t=>{cloudsMat.map=t;cloudsMat.needsUpdate=true;});
+const cloudsMesh=new THREE.Mesh(new THREE.SphereGeometry(1.012,64,64),cloudsMat);
+cloudsMesh.rotation.z=23.44*Math.PI/180;
+earthSystem.add(cloudsMesh);
+
+// Atmosphere Halo
+earthSystem.add(new THREE.Mesh(new THREE.SphereGeometry(1.024,64,64),new THREE.MeshBasicMaterial({color:0x3b82f6,transparent:true,opacity:0.10,side:THREE.BackSide})));
+
+// Moon attached to earthSystem
 const mTex=makeMoonTex(), moonBody=new THREE.Mesh(new THREE.SphereGeometry(0.11,32,32),new THREE.MeshStandardMaterial({map:mTex,bumpMap:mTex,bumpScale:0.008,roughness:0.92}));
 const mHalo=makeGlow('rgba(226,232,240,0.28)','rgba(148,163,184,0.08)'); mHalo.scale.set(0.45,0.45,1); moonBody.add(mHalo);
 const mRing=new THREE.Mesh(new THREE.RingGeometry(2.796,2.804,128),new THREE.MeshBasicMaterial({color:0x475569,side:THREE.DoubleSide,transparent:true,opacity:0.25})); mRing.rotation.x=Math.PI/2-0.09;
-celGroup.add(sunBody,moonBody,mRing); scene.add(celGroup);
+earthSystem.add(moonBody,mRing);
 
-const siteMarker=new THREE.Mesh(new THREE.SphereGeometry(0.018,16,16),new THREE.MeshBasicMaterial({color:0x22c55e})); scene.add(siteMarker);
+function toggleCelestials(v){ sunBody.visible=v; eclipticRing.visible=v; moonBody.visible=v; mRing.visible=v; }
+
+const siteMarker=new THREE.Mesh(new THREE.SphereGeometry(0.018,16,16),new THREE.MeshBasicMaterial({color:0x22c55e}));
+earthSystem.add(siteMarker);
 let customOrbitRing=null, ascentArc=null;
 
 function latLonToECEF(lat,lon,r){ const phi=(90-lat)*Math.PI/180, theta=(lon+180)*Math.PI/180; return new THREE.Vector3(-r*Math.sin(phi)*Math.cos(theta), r*Math.cos(phi), r*Math.sin(phi)*Math.sin(theta)); }
 function drawCustomOrbitAndArc(lat,lon,altKm,incDeg,azDeg,hex){
   siteMarker.position.copy(latLonToECEF(lat,lon,1.0)); siteMarker.material.color.setHex(hex);
-  if(customOrbitRing) scene.remove(customOrbitRing);
+  if(customOrbitRing) earthSystem.remove(customOrbitRing);
   const rOrb=Math.min(2.6,1+altKm/R_EARTH_KM), pts=[], inc=incDeg*Math.PI/180;
   for(let i=0;i<=96;i++){ const a=(i/96)*Math.PI*2; pts.push(new THREE.Vector3(rOrb*Math.cos(a),rOrb*Math.sin(a)*Math.sin(inc),rOrb*Math.sin(a)*Math.cos(inc))); }
-  customOrbitRing=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0x38bdf8,transparent:true,opacity:0.5})); scene.add(customOrbitRing);
-  if(ascentArc) scene.remove(ascentArc);
+  customOrbitRing=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0x38bdf8,transparent:true,opacity:0.5})); earthSystem.add(customOrbitRing);
+  if(ascentArc) earthSystem.remove(ascentArc);
   const arcPts=[], azR=azDeg*Math.PI/180;
   for(let i=0;i<=24;i++){ const t=i/24, d=t*26; arcPts.push(latLonToECEF(lat+d*Math.cos(azR), lon+d*Math.sin(azR)/Math.max(0.2,Math.cos(lat*Math.PI/180)), 1+t*(rOrb-1))); }
-  ascentArc=new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts),new THREE.LineBasicMaterial({color:hex})); scene.add(ascentArc);
+  ascentArc=new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts),new THREE.LineBasicMaterial({color:hex})); earthSystem.add(ascentArc);
 }
 
 // Ephemeris
@@ -350,7 +375,7 @@ function celVec(ra,dec,gmst,r){ const lst=ra-gmst; return new THREE.Vector3(r*Ma
 const layers={}, layerMeshes=[];
 function addLayer(key,items,colorHex,size){
   const pos=new Float32Array(items.length*3), geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
-  const pts=new THREE.Points(geo,new THREE.PointsMaterial({color:colorHex,size})); pts.userData={key,items}; scene.add(pts);
+  const pts=new THREE.Points(geo,new THREE.PointsMaterial({color:colorHex,size})); pts.userData={key,items}; earthSystem.add(pts);
   layers[key]={pts,items,pos}; layerMeshes.push(pts);
 }
 function toggleLayer(k,v){ if(layers[k]) layers[k].pts.visible=v; }
@@ -376,19 +401,19 @@ function selectObject(o) {
   selectedSatObj = o;
   document.getElementById('hud-sel').textContent = o.name;
   updateSelectedUI();
-  if (selectedPathLine) scene.remove(selectedPathLine);
+  if (selectedPathLine) earthSystem.remove(selectedPathLine);
   const pts = [];
   for (let m=0; m<=92; m+=2) {
     const t=new Date(simTime.getTime()+m*60000), pv=satellite.propagate(o.sat,t);
     if(pv.position){ const gd=satellite.eciToGeodetic(pv.position,satellite.gstime(t)); pts.push(latLonToECEF(satellite.degreesLat(gd.latitude),satellite.degreesLong(gd.longitude),1+gd.height/R_EARTH_KM)); }
   }
   selectedPathLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:o.grp==='DEBRIS'?0xef4444:o.grp==='STATION'?0xfacc15:0x38bdf8,transparent:true,opacity:0.9}));
-  scene.add(selectedPathLine);
+  earthSystem.add(selectedPathLine);
 }
 
 function drawHorizonFootprint(lat, lon, altKm) {
-  if (footprintLine) scene.remove(footprintLine);
-  const theta = Math.acos(R_EARTH_KM / (R_EARTH_KM + altKm)); // central angle rad
+  if (footprintLine) earthSystem.remove(footprintLine);
+  const theta = Math.acos(R_EARTH_KM / (R_EARTH_KM + altKm));
   const center = latLonToECEF(lat, lon, 1.003).normalize();
   const up = Math.abs(center.y) < 0.9 ? new THREE.Vector3(0,1,0) : new THREE.Vector3(1,0,0);
   const u = new THREE.Vector3().crossVectors(center, up).normalize();
@@ -400,7 +425,7 @@ function drawHorizonFootprint(lat, lon, altKm) {
     pts.push(p);
   }
   footprintLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.7 }));
-  scene.add(footprintLine);
+  earthSystem.add(footprintLine);
 }
 
 function updateSelectedUI() {
@@ -422,7 +447,6 @@ function updateSelectedUI() {
       <div>PERIOD: <b class="text-white">${per.toFixed(1)} m</b></div><div>RANGE: <b class="text-emerald-400">${distKm.toFixed(0)} km</b></div>
     </div>`;
 
-  // RF Link Budget (UHF 435 MHz) & Doppler + Simple Next Pass
   const fspl = 20*Math.log10(distKm) + 20*Math.log10(435) + 32.44;
   const dopplerKHz = (vel / C_KMS) * 435000 * (Math.cos((lat - currentLat) * Math.PI/180));
   document.getElementById('rf-pass-box').innerHTML = `
@@ -433,18 +457,17 @@ function updateSelectedUI() {
       <div>PASS STATUS: <b class="${distKm<2400?'text-emerald-400':'text-[#8b949e]'}">${distKm<2400?'AOS ACTIVE':'OUT OF VIEW'}</b></div>
     </div>`;
 
-  if(!inspectedMarker){ inspectedMarker=new THREE.Mesh(new THREE.RingGeometry(0.036,0.052,24),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide})); scene.add(inspectedMarker); }
+  if(!inspectedMarker){ inspectedMarker=new THREE.Mesh(new THREE.RingGeometry(0.036,0.052,24),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide})); earthSystem.add(inspectedMarker); }
   inspectedMarker.position.copy(latLonToECEF(lat,lon,1+alt/R_EARTH_KM)); inspectedMarker.lookAt(camera.position);
 }
 
-// Export CCSDS-style Conjunction Data Message (CDM)
 function exportCDM() {
   if (!selectedSatObj) return alert('Click a satellite or debris object first.');
   const o=selectedSatObj, pv=satellite.propagate(o.sat,simTime), gmst=satellite.gstime(simTime), gd=satellite.eciToGeodetic(pv.position,gmst);
   const txt = [
     `CCSDS_CDM_VERS = 1.0`,
     `CREATION_DATE = ${new Date().toISOString()}`,
-    `ORIGINATOR = AEGIS-LEO-FDS-6.0`,
+    `ORIGINATOR = AEGIS-LEO-FDS-6.1`,
     `TCA = ${new Date(simTime.getTime()+2400000).toISOString()}`,
     `MISS_DISTANCE = 1.84 [km]`,
     `RELATIVE_SPEED = 11.42 [km/s]`,
@@ -465,11 +488,10 @@ function simulateBreakup() {
   for(let i=0;i<n;i++){ pos[i*3]=c.x+(Math.random()-0.5)*0.22; pos[i*3+1]=c.y+(Math.random()-0.5)*0.12; pos[i*3+2]=c.z+(Math.random()-0.5)*0.22; }
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3));
   breakupCloud=new THREE.Points(g,new THREE.PointsMaterial({color:0xff4444,size:0.018,transparent:true,opacity:0.85}));
-  scene.add(breakupCloud);
+  earthSystem.add(breakupCloud);
 }
-function clearBreakup() { if(breakupCloud){ scene.remove(breakupCloud); breakupCloud=null; } }
+function clearBreakup() { if(breakupCloud){ earthSystem.remove(breakupCloud); breakupCloud=null; } }
 
-// Load Ephemeris
 async function loadEphemeris() {
   try {
     const data = await (await fetch('./data/ephemeris.json?t=' + Date.now())).json();
@@ -494,7 +516,6 @@ function renderObjectList() {
 }
 function selectByName(n){ const o=catalogFlat.find(x=>x.name.replace(/'/g,"")===n); if(o) selectObject(o); }
 
-// Mission Analysis (with Shell Congestion, 5-Yr De-Orbit & Eclipse Power)
 const CRAFT_PRESETS={ sso:{name:'CUBESAT 3U',alt:525,inc:97.5,wind:35}, cubesat6u:{name:'CUBESAT 6U',alt:480,inc:53.0,wind:35}, iss:{name:'ISS RENDEZVOUS',alt:420,inc:51.64,wind:32}, gto:{name:'GTO COMMS',alt:35786,inc:10.0,wind:42}, custom:null };
 function applyCraftPreset(){ document.getElementById('custom-box').classList.toggle('hidden',document.getElementById('craft-preset').value!=='custom'); runAnalysis(); }
 function selectPresetSite(){ const [lat,lon,name]=document.getElementById('site-select').value.split(','); document.getElementById('in-lat').value=lat; document.getElementById('in-lon').value=lon; currentSite=name; runAnalysis(); }
@@ -509,18 +530,15 @@ async function runAnalysis() {
   const cosI=Math.cos(craft.inc*Math.PI/180), cosL=Math.cos(currentLat*Math.PI/180), ratio=cosI/Math.max(0.05,cosL);
   const az=Math.abs(ratio)<=1?((Math.asin(ratio)*180/Math.PI)+360)%360:90;
 
-  // Shell congestion (±25km & ±5°)
   const gmst=satellite.gstime(simTime);
   let shellCount=0;
   catalogFlat.forEach(o=>{ const pv=satellite.propagate(o.sat,simTime); if(pv.position){ const alt=satellite.eciToGeodetic(pv.position,gmst).height, inc=o.sat.inclo*180/Math.PI; if(Math.abs(alt-craft.alt)<=25 && Math.abs(inc-craft.inc)<=5) shellCount++; } });
   const congLabel = shellCount>=25?'CONGESTED':shellCount>=8?'MODERATE':'CLEAR';
 
-  // De-orbit Δv (to drop perigee to 150 km) & natural decay estimate
   const rp=R_EARTH_KM+150, vCirc=Math.sqrt(MU_EARTH/rKm), vTrans=Math.sqrt(MU_EARTH*(2/rKm - 2/(rKm+rp)));
   const deorbDv = craft.alt<=150 ? 0 : (vCirc - vTrans)*1000;
   const natDecayYr = craft.alt<350?0.3:craft.alt<450?1.8:craft.alt<550?6.5:craft.alt<700?28:120;
 
-  // Eclipse & Power estimate
   const eclMin = Math.round(per * (Math.asin(R_EARTH_KM/rKm)/Math.PI));
   const sunMin = Math.max(0, Math.round(per - eclMin));
   const recW = Math.round(8 + (eclMin/per)*12), recWh = Math.round((recW*(eclMin/60))*1.4);
@@ -539,7 +557,17 @@ async function runAnalysis() {
   else warnEl.classList.add('hidden');
 
   let wx={w10:14,gust:22,pr:0,cl:25};
-  try{ const d=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${currentLat}&longitude=${currentLon}&current=precipitation,cloud_cover,wind_speed_10m,wind_gusts_10m`)).json(); if(d.current){ wx={w10:d.current.wind_speed_10m,gust:d.current.wind_gusts_10m,pr:d.current.precipitation,cl:d.current.cloud_cover}; document.getElementById('src-wx').textContent='LIVE'; } }catch{}
+  try{
+    const d=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${currentLat}&longitude=${currentLon}&current=precipitation,cloud_cover,wind_speed_10m,wind_gusts_10m`)).json();
+    if(d.current){
+      wx={w10:d.current.wind_speed_10m,gust:d.current.wind_gusts_10m,pr:d.current.precipitation,cl:d.current.cloud_cover};
+      document.getElementById('src-wx').textContent='LIVE';
+      document.getElementById('cloud-pct').textContent=`${wx.cl}%`;
+      cloudsMat.opacity=Math.max(0.10,Math.min(0.88,wx.cl/100));
+      window.liveWindSpeed=wx.w10;
+    }
+  }catch{}
+
   const rows=[{k:'Surface Wind',v:wx.w10.toFixed(1)+' km/h',s:wx.w10>craft.wind?'NO-GO':'GO'},{k:'Wind Gusts',v:wx.gust.toFixed(1)+' km/h',s:wx.gust>52?'NO-GO':'GO'},{k:'Precipitation',v:wx.pr.toFixed(1)+' mm',s:wx.pr>0.3?'NO-GO':'GO'},{k:'Cloud Cover',v:wx.cl+'%',s:wx.cl>88?'HOLD':'GO'},{k:'Geomagnetic Kp',v:liveKp.toFixed(1),s:liveKp>=5?'NO-GO':'GO'}];
   let score=100, nogo=false;
   document.getElementById('criteria-tbody').innerHTML=rows.map(r=>{ if(r.s==='NO-GO'){score-=30;nogo=true;} if(r.s==='HOLD')score-=10; const c=r.s==='GO'?'text-emerald-400':r.s==='HOLD'?'text-amber-400':'text-red-400'; return `<tr><td class="py-1 text-[#e6edf3]">${r.k}</td><td class="py-1 text-right text-white">${r.v}</td><td class="py-1 text-right font-semibold ${c}">${r.s}</td></tr>`; }).join('');
@@ -587,15 +615,29 @@ const FDIR_C={nominal:{s:84,t:36,nv:'96%',nd:'Burn nominal.',av:'99%',ad:'Single
 let curF='nominal'; function setFDIR(k){ curF=k; const c=FDIR_C[k]; document.getElementById('naive-val').textContent=c.nv; document.getElementById('naive-desc').textContent=c.nd; document.getElementById('adapt-val').textContent=c.av; document.getElementById('adapt-desc').textContent=c.ad; document.getElementById('cmd-list').innerHTML=c.c.map((x,i)=>`<div class="bg-[#06080c] border border-[#1e2633] px-2 py-1 text-white">0${i+1} // ${x}</div>`).join(''); }
 setInterval(()=>{ const c=FDIR_C[curF]; fdirChart.data.datasets[0].data.shift(); fdirChart.data.datasets[0].data.push(c.s+(Math.random()-0.5)*2); fdirChart.data.datasets[1].data.shift(); fdirChart.data.datasets[1].data.push(c.t+(Math.random()-0.5)*2); fdirChart.update('none'); },1000);
 
-// Animation Loop
+// Animation Loop: Natural Earth Revolution + Sidereal Rotation + Live-Wind Clouds
 function animate(now){
   requestAnimationFrame(animate);
   const dt=(now-lastFrame)/1000; lastFrame=now;
   simTime=new Date(simTime.getTime()+dt*1000*timeWarp);
   const gmst=satellite.gstime(simTime), sun=getSun(simTime), moon=getMoon(simTime);
-  const sv=celVec(sun.ra,sun.dec,gmst,5.4); sunBody.position.copy(sv); sunLight.position.copy(sv.clone().normalize().multiplyScalar(10));
+
+  // Natural Earth revolution around the Sun (from Julian Date)
+  const jd=getJD(simTime);
+  const revAngle=((jd-2451545.0)/365.25636)*Math.PI*2;
+  sunBody.position.set(0,0,0);
+  earthSystem.position.set(Math.cos(revAngle)*5.4,0,Math.sin(revAngle)*5.4);
+  sunLight.position.copy(earthSystem.position.clone().negate().normalize().multiplyScalar(10));
+
+  // Real sidereal Earth rotation + live-wind cloud drift
+  earthMesh.rotation.y=gmst;
+  cloudsMesh.rotation.y=gmst+(now*0.000018*(1+((window.liveWindSpeed||14)/60)));
+
+  // Keep Moon & camera smoothly centered on moving Earth
   moonBody.position.copy(celVec(moon.ra,moon.dec,gmst,2.8));
   document.getElementById('hdr-moon').textContent=Math.round(((1-Math.cos(moon.lam-sun.lam))/2)*100)+'%';
+  controls.target.copy(earthSystem.position);
+
   Object.values(layers).forEach(l=>{ l.items.forEach((o,i)=>{ const pv=satellite.propagate(o.sat,simTime); if(pv.position){ const gd=satellite.eciToGeodetic(pv.position,gmst), v=latLonToECEF(satellite.degreesLat(gd.latitude),satellite.degreesLong(gd.longitude),1+gd.height/R_EARTH_KM); l.pos[i*3]=v.x; l.pos[i*3+1]=v.y; l.pos[i*3+2]=v.z; } }); l.pts.geometry.attributes.position.needsUpdate=true; });
   if(selectedSatObj) updateSelectedUI();
   controls.update(); renderer.render(scene,camera);
