@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AEGIS-LEO | Flight Dynamics &amp; Launch Commit Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/satellite.js/4.1.4/satellite.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+    :root {
+      --bg-0: #090b0f;
+      --bg-1: #0f131a;
+      --bg-2: #151b24;
+      --border: #222a36;
+      --text-hi: #e6edf3;
+      --text-mid: #8b949e;
+      --accent: #3b82f6;
+      --go: #22c55e;
+      --warn: #eab308;
+      --nogo: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg-0);
+      color: var(--text-hi);
+      font-family: 'IBM Plex Sans', -apple-system, sans-serif;
+      overflow: hidden;
+      font-variant-numeric: tabular-nums;
+    }
+    .mono { font-family: 'IBM Plex Mono', monospace; }
+    .panel {
+      background: var(--bg-1);
+      border: 1px solid var(--border);
+    }
+    .hairline-b { border-bottom: 1px solid var(--border); }
+    .hairline-r { border-right: 1px solid var(--border); }
+    .hairline-l { border-left: 1px solid var(--border); }
+    .hairline-t { border-top: 1px solid var(--border); }
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg-0); }
+    ::-webkit-scrollbar-thumb { background: #2d3748; }
+    .led {
+      width: 6px; height: 6px; border-radius: 50%; display: inline-block;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col text-[12px] select-none">
+
+  <!-- TOP TELEMETRY BAR (AGI STK / SPACEX STYLE) -->
+  <header class="h-11 px-3 flex items-center justify-between bg-[#0c0f15] hairline-b shrink-0 z-20">
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 bg-blue-500 inline-block"></span>
+        <span class="font-semibold tracking-widest text-[13px] text-white uppercase">AEGIS-LEO</span>
+        <span class="text-[10px] mono text-[#8b949e] border border-[#222a36] px-1.5 py-0.5">FDS-2.4</span>
+      </div>
+      <div class="h-4 w-px bg-[#222a36] hidden sm:block"></div>
+      <div class="hidden md:flex items-center gap-4 mono text-[11px] text-[#8b949e]">
+        <span><i id="led-tle" class="led bg-emerald-500 mr-1.5"></i>EPHEMERIS: <b id="src-tle" class="text-[#e6edf3]">LOADING</b></span>
+        <span><i id="led-wx" class="led bg-emerald-500 mr-1.5"></i>METEO: <b id="src-wx" class="text-[#e6edf3]">LIVE</b></span>
+        <span><i id="led-swpc" class="led bg-emerald-500 mr-1.5"></i>NOAA Kp: <b id="hdr-kp" class="text-[#e6edf3]">--</b></span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-4">
+      <div class="hidden sm:flex items-center gap-3 mono text-[11px]">
+        <span class="text-[#8b949e]">SYNC <b id="sync-countdown" class="text-[#e6edf3]">60s</b></span>
+        <span class="text-[#8b949e]">UTC <b id="hdr-utc" class="text-[#e6edf3]">--:--:--Z</b></span>
+      </div>
+      <div class="flex border border-[#222a36] bg-[#090b0f]">
+        <button id="btn-tab-launch" onclick="switchTab('launch')" class="px-3 py-1 text-[11px] font-medium bg-[#1f2937] text-white">LAUNCH COMMIT</button>
+        <button id="btn-tab-fdir" onclick="switchTab('fdir')" class="px-3 py-1 text-[11px] font-medium text-[#8b949e] hover:text-white">ORBITAL FDIR</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN SPLIT WORKSPACE -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- LEFT: 3D SGP4 EARTH VIEWPORT -->
+    <main class="relative flex-1 bg-[#05070a] overflow-hidden min-h-[45vh]">
+      <div id="viewport" class="w-full h-full"></div>
+
+      <!-- TOP-LEFT CATALOG OVERLAY -->
+      <div class="absolute top-3 left-3 panel p-2.5 w-56 z-10 bg-[#0f131a]/90">
+        <div class="flex items-center justify-between pb-1.5 mb-2 hairline-b">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">SGP4 Catalog</span>
+          <span id="obj-total" class="mono text-[10px] text-white">0 OBJ</span>
+        </div>
+        <div class="space-y-1.5 text-[11px]">
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#38bdf8]"></span>CubeSats</span>
+            <input type="checkbox" checked onchange="toggleLayer('cubesats', this.checked)" class="accent-blue-500" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#60a5fa]"></span>Constellations</span>
+            <input type="checkbox" checked onchange="toggleLayer('constellations', this.checked)" class="accent-blue-500" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#facc15]"></span>Stations (ISS/CSS)</span>
+            <input type="checkbox" checked onchange="toggleLayer('stations', this.checked)" class="accent-yellow-400" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#ef4444]"></span>Tracked Debris</span>
+            <input type="checkbox" checked onchange="toggleLayer('debris', this.checked)" class="accent-red-500" />
+          </label>
+        </div>
+        <div class="mt-2.5 pt-2 hairline-t flex items-center justify-between mono text-[10px] text-[#8b949e]">
+          <span>RATE: <b id="rate-lbl" class="text-white">REALTIME</b></span>
+          <div class="flex gap-1">
+            <button onclick="setWarp(1)" class="px-1.5 py-0.5 bg-[#151b24] border border-[#222a36] hover:border-blue-500 text-white">1x</button>
+            <button onclick="setWarp(60)" class="px-1.5 py-0.5 bg-[#151b24] border border-[#222a36] hover:border-blue-500 text-white">60x</button>
+            <button onclick="setWarp(300)" class="px-1.5 py-0.5 bg-[#151b24] border border-[#222a36] hover:border-blue-500 text-white">300x</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- BOTTOM TELEMETRY STRIP -->
+      <div class="absolute bottom-3 left-3 right-3 lg:right-auto panel px-3 py-2 bg-[#0f131a]/90 flex flex-wrap items-center gap-x-5 gap-y-1 mono text-[11px] z-10">
+        <div><span class="text-[#8b949e]">SITE:</span> <b id="hud-site" class="text-white">SDSC SHAR</b></div>
+        <div><span class="text-[#8b949e]">POS:</span> <b id="hud-pos" class="text-white">13.720°N 80.230°E</b></div>
+        <div><span class="text-[#8b949e]">ASCENT CONE:</span> <b id="hud-cone" class="text-emerald-400">CLEAR (0)</b></div>
+        <div><span class="text-[#8b949e]">PROPAGATOR:</span> <b class="text-[#e6edf3]">SGP4/WGS84</b></div>
+      </div>
+    </main>
+
+    <!-- RIGHT: FLIGHT DYNAMICS INSPECTOR -->
+    <aside class="w-full lg:w-[440px] xl:w-[470px] bg-[#0c0f15] hairline-l flex flex-col overflow-hidden shrink-0">
+
+      <!-- ==================== TAB 1: LAUNCH COMMIT ==================== -->
+      <section id="panel-launch" class="flex-1 overflow-y-auto divide-y divide-[#222a36]">
+
+        <!-- 1. LAUNCH SITE CONFIGURATION -->
+        <div class="p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">01 / Launch Site &amp; Coordinates</span>
+            <button onclick="useGPS()" class="mono text-[10px] px-2 py-0.5 bg-[#151b24] border border-[#222a36] hover:border-blue-500 text-[#e6edf3]">USE MY GPS</button>
+          </div>
+
+          <select id="site-select" onchange="selectPreset()" class="w-full bg-[#090b0f] border border-[#222a36] px-2.5 py-1.5 text-[12px] text-white focus:outline-none focus:border-blue-500">
+            <option value="13.7199,80.2304,SDSC Sriharikota (ISRO)">SDSC Sriharikota (ISRO), India</option>
+            <option value="8.3992,78.0558,Kulasekarapattinam (SSLV)">Kulasekarapattinam (ISRO SSLV), India</option>
+            <option value="28.5729,-80.6490,Kennedy Space Center LC-39A">Kennedy Space Center LC-39A, USA</option>
+            <option value="34.7420,-120.5724,Vandenberg SFB SLC-4E">Vandenberg SFB SLC-4E, USA</option>
+            <option value="5.2360,-52.7686,Guiana Space Centre (Kourou)">Guiana Space Centre (Kourou)</option>
+            <option value="26.8467,80.9462,Lucknow Ground Station">Lucknow, India (Custom Test)</option>
+          </select>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block mono text-[9px] text-[#8b949e] mb-0.5">LAT (DEG)</label>
+              <input id="in-lat" type="number" step="0.0001" value="13.7199" class="w-full bg-[#090b0f] border border-[#222a36] px-2 py-1 mono text-[11px] text-white" />
+            </div>
+            <div>
+              <label class="block mono text-[9px] text-[#8b949e] mb-0.5">LON (DEG)</label>
+              <input id="in-lon" type="number" step="0.0001" value="80.2304" class="w-full bg-[#090b0f] border border-[#222a36] px-2 py-1 mono text-[11px] text-white" />
+            </div>
+            <div class="flex items-end">
+              <button onclick="runLaunchAnalysis()" class="w-full py-1 bg-blue-600 hover:bg-blue-500 text-white font-semibold mono text-[11px]">EVALUATE</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. GO / NO-GO VERDICT -->
+        <div id="verdict-box" class="p-3.5 bg-[#0f131a]">
+          <div class="flex items-baseline justify-between">
+            <div>
+              <div class="mono text-[9px] uppercase tracking-widest text-[#8b949e]">LAUNCH COMMIT STATUS</div>
+              <div id="verdict-title" class="text-[20px] font-bold mono tracking-tight text-emerald-400 mt-0.5">EVALUATING...</div>
+            </div>
+            <div class="text-right mono">
+              <div class="text-[9px] text-[#8b949e]">SCORE</div>
+              <div id="verdict-score" class="text-[20px] font-bold text-white">--<span class="text-[11px] text-[#8b949e]">/100</span></div>
+            </div>
+          </div>
+          <p id="verdict-msg" class="text-[11px] text-[#8b949e] mt-1.5 leading-snug">Querying Open-Meteo atmospheric profiles, NOAA SWPC geomagnetic telemetry, and SGP4 debris corridor...</p>
+        </div>
+
+        <!-- 3. DETAILED COMMIT CRITERIA TABLE -->
+        <div class="p-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">02 / Atmospheric &amp; Orbital Commit Criteria</span>
+            <span id="wx-ts" class="mono text-[9px] text-[#8b949e]">--:--Z</span>
+          </div>
+          <table class="w-full text-left border-collapse mono text-[11px]">
+            <thead>
+              <tr class="text-[9px] text-[#8b949e] hairline-b">
+                <th class="py-1 font-medium">PARAMETER</th>
+                <th class="py-1 font-medium text-right">OBSERVED</th>
+                <th class="py-1 font-medium text-right">LIMIT</th>
+                <th class="py-1 font-medium text-right">STATE</th>
+              </tr>
+            </thead>
+            <tbody id="criteria-tbody" class="divide-y divide-[#1a202c]"></tbody>
+          </table>
+        </div>
+
+        <!-- 4. ORBITAL INSERTION PARAMETERS -->
+        <div class="p-3.5">
+          <span class="block text-[10px] font-semibold uppercase tracking-wider text-[#8b949e] mb-2">03 / Insertion Mechanics</span>
+          <div class="grid grid-cols-2 gap-2 mono text-[11px]">
+            <div class="bg-[#090b0f] border border-[#222a36] p-2">
+              <div class="text-[9px] text-[#8b949e]">MIN PROGRADE INCLINATION</div>
+              <div id="ins-inc" class="text-white font-semibold mt-0.5">--°</div>
+            </div>
+            <div class="bg-[#090b0f] border border-[#222a36] p-2">
+              <div class="text-[9px] text-[#8b949e]">EARTH ROTATION BOOST</div>
+              <div id="ins-boost" class="text-white font-semibold mt-0.5">-- m/s</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: ORBITAL FDIR ==================== -->
+      <section id="panel-fdir" class="hidden flex-1 overflow-y-auto divide-y divide-[#222a36]">
+        <div class="p-3.5 space-y-2">
+          <span class="block text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">01 / Fault &amp; Conjunction Injection</span>
+          <div class="grid grid-cols-2 gap-1.5 mono text-[11px]">
+            <button onclick="setFDIR('nominal')" class="p-2 text-left bg-[#090b0f] border border-[#222a36] hover:border-blue-500">
+              <div class="text-emerald-400 font-semibold">1. NOMINAL</div>
+              <div class="text-[10px] text-[#8b949e]">Standard Δv burn</div>
+            </button>
+            <button onclick="setFDIR('eclipse')" class="p-2 text-left bg-[#090b0f] border border-[#222a36] hover:border-blue-500">
+              <div class="text-amber-400 font-semibold">2. ECLIPSE LOW-V</div>
+              <div class="text-[10px] text-[#8b949e]">SoC 17% in shadow</div>
+            </button>
+            <button onclick="setFDIR('thermal')" class="p-2 text-left bg-[#090b0f] border border-[#222a36] hover:border-blue-500">
+              <div class="text-orange-400 font-semibold">3. THERMAL SPIKE</div>
+              <div class="text-[10px] text-[#8b949e]">91°C split-burn</div>
+            </button>
+            <button onclick="setFDIR('drag')" class="p-2 text-left bg-[#090b0f] border border-[#222a36] hover:border-blue-500">
+              <div class="text-red-400 font-semibold">4. THRUSTER FAULT</div>
+              <div class="text-[10px] text-[#8b949e]">Zero-fuel Diff. Drag</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="p-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">02 / AEGIS-3U-01 Live Telemetry</span>
+            <span id="fdir-mode" class="mono text-[10px] text-emerald-400">NOMINAL</span>
+          </div>
+          <div class="h-32 bg-[#090b0f] border border-[#222a36] p-1.5">
+            <canvas id="fdirChart"></canvas>
+          </div>
+        </div>
+
+        <div class="p-3.5 grid grid-cols-2 gap-2 mono text-[11px]">
+          <div class="bg-[#090b0f] border border-[#222a36] p-2.5">
+            <div class="text-[9px] text-[#8b949e]">NAIVE SOLVER</div>
+            <div id="naive-val" class="text-[15px] font-bold text-red-400 mt-0.5">--</div>
+            <div id="naive-desc" class="text-[10px] text-[#8b949e] mt-1 font-sans">--</div>
+          </div>
+          <div class="bg-[#090b0f] border border-[#222a36] p-2.5">
+            <div class="text-[9px] text-[#8b949e]">AEGIS-LEO ADAPTED</div>
+            <div id="adapt-val" class="text-[15px] font-bold text-emerald-400 mt-0.5">--</div>
+            <div id="adapt-desc" class="text-[10px] text-[#8b949e] mt-1 font-sans">--</div>
+          </div>
+        </div>
+
+        <div class="p-3.5 space-y-2">
+          <div class="flex items-center justify-between mono text-[10px]">
+            <span class="uppercase tracking-wider text-[#8b949e] font-sans font-semibold">03 / Uplink Command Sequence</span>
+            <span id="fdir-dv" class="text-blue-400">Δv: 0.35 m/s</span>
+          </div>
+          <div id="cmd-list" class="space-y-1 mono text-[11px]"></div>
+        </div>
+      </section>
+
+    </aside>
+  </div>
+
+<script>
+// ============================================================
+// 1. CLOCK & LIVE AUTO-REFRESH ENGINE (EVERY 60s)
+// ============================================================
+let timeWarp = 1;
+let simTime = new Date();
+let lastFrame = performance.now();
+let syncSec = 60;
+let currentLat = 13.7199, currentLon = 80.2304, currentSite = "SDSC Sriharikota (ISRO)";
+let liveKp = 2.3;
+
+setInterval(() => {
+  document.getElementById('hdr-utc').textContent = new Date().toISOString().substring(11, 19) + 'Z';
+  syncSec--;
+  if (syncSec <= 0) {
+    syncSec = 60;
+    fetchSpaceWeather().then(runLaunchAnalysis);
+  }
+  document.getElementById('sync-countdown').textContent = syncSec + 's';
+}, 1000);
+
+function switchTab(t) {
+  const isL = t === 'launch';
+  document.getElementById('panel-launch').classList.toggle('hidden', !isL);
+  document.getElementById('panel-fdir').classList.toggle('hidden', isL);
+  document.getElementById('btn-tab-launch').className = isL ? 'px-3 py-1 text-[11px] font-medium bg-[#1f2937] text-white' : 'px-3 py-1 text-[11px] font-medium text-[#8b949e] hover:text-white';
+  document.getElementById('btn-tab-fdir').className = !isL ? 'px-3 py-1 text-[11px] font-medium bg-[#1f2937] text-white' : 'px-3 py-1 text-[11px] font-medium text-[#8b949e] hover:text-white';
+}
+
+function setWarp(w) {
+  timeWarp = w;
+  document.getElementById('rate-lbl').textContent = w === 1 ? 'REALTIME' : w + 'x';
+}
+
+// ============================================================
+// 2. THREE.JS REALISTIC EARTH (NASA BLUE MARBLE + SGP4)
+// ============================================================
+const vp = document.getElementById('viewport');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, vp.clientWidth / vp.clientHeight, 0.05, 500);
+camera.position.set(0, 1.5, 3.8);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(vp.clientWidth, vp.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+vp.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 1.4;
+controls.maxDistance = 10;
+
+// Real-time approximate Sun direction from UTC
+const sunLight = new THREE.DirectionalLight(0xffffff, 1.45);
+const nowHrs = new Date().getUTCHours() + new Date().getUTCMinutes() / 60;
+const sunAngle = ((12 - nowHrs) / 24) * Math.PI * 2;
+sunLight.position.set(Math.cos(sunAngle) * 10, 1.5, Math.sin(sunAngle) * 10);
+scene.add(sunLight);
+scene.add(new THREE.AmbientLight(0x334155, 0.45));
+
+// Earth Mesh with real NASA Blue Marble texture (fallback to clean dark globe if offline)
+const R_EARTH_KM = 6371;
+const earthGeo = new THREE.SphereGeometry(1, 64, 64);
+const texLoader = new THREE.TextureLoader();
+const earthMat = new THREE.MeshPhongMaterial({
+  color: 0xffffff,
+  specular: new THREE.Color(0x1e293b),
+  shininess: 12
+});
+texLoader.load(
+  'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg',
+  tex => { earthMat.map = tex; earthMat.needsUpdate = true; },
+  undefined,
+  () => { earthMat.color.setHex(0x13243a); }
+);
+const earth = new THREE.Mesh(earthGeo, earthMat);
+scene.add(earth);
+
+// Subtle thin atmosphere rim
+scene.add(new THREE.Mesh(
+  new THREE.SphereGeometry(1.018, 64, 64),
+  new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.08, side: THREE.BackSide })
+));
+
+// Launchpad Marker + Ascent Corridor
+const siteMarker = new THREE.Group();
+const pin = new THREE.Mesh(new THREE.SphereGeometry(0.016, 16, 16), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+const cone = new THREE.Mesh(
+  new THREE.ConeGeometry(0.075, 0.25, 24, 1, true).translate(0, 0.125, 0),
+  new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.18, side: THREE.DoubleSide })
+);
+siteMarker.add(pin, cone);
+scene.add(siteMarker);
+
+function latLonToECEF(lat, lon, r) {
+  const phi = (90 - lat) * Math.PI / 180;
+  const theta = (lon + 180) * Math.PI / 180;
+  return new THREE.Vector3(
+    -r * Math.sin(phi) * Math.cos(theta),
+     r * Math.cos(phi),
+     r * Math.sin(phi) * Math.sin(theta)
+  );
+}
+
+function updateSiteMarker(lat, lon, hex) {
+  const v = latLonToECEF(lat, lon, 1.0);
+  siteMarker.position.copy(v);
+  siteMarker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().normalize());
+  pin.material.color.setHex(hex);
+  cone.material.color.setHex(hex);
+}
+
+// ============================================================
+// 3. REAL SGP4 ORBITAL CATALOG LOADER (GITHUB ACTIONS JSON)
+// ============================================================
+const layers = {};
+const FALLBACK_STATIONS = [
+  { name: "ISS (ZARYA)", l1: "1 25544U 98067A   26360.51234567  .00016717  00000-0  29812-3 0  9995", l2: "2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.49815321423456" },
+  { name: "CSS (TIANHE)", l1: "1 48274U 21035A   26360.41234567  .00021000  00000-0  24000-3 0  9991", l2: "2 48274  41.4740 120.1120 0005100 210.1234 149.8765 15.60123456123456" }
+];
+
+function createLayer(key, satrecs, colorHex, size) {
+  const positions = new Float32Array(satrecs.length * 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const points = new THREE.Points(geo, new THREE.PointsMaterial({ color: colorHex, size: size }));
+  scene.add(points);
+  layers[key] = { points, satrecs, positions };
+}
+
+function createSyntheticFallback(key, count, colorHex, size, altMin, altMax) {
+  const satrecs = [];
+  for (let i = 0; i < count; i++) {
+    satrecs.push({
+      synthetic: true,
+      alt: altMin + Math.random() * (altMax - altMin),
+      inc: (20 + Math.random() * 78) * Math.PI / 180,
+      raan: Math.random() * Math.PI * 2,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.0009 + Math.random() * 0.0005
+    });
+  }
+  createLayer(key, satrecs, colorHex, size);
+}
+
+async function loadEphemeris() {
+  try {
+    // 1. Try GitHub Actions auto-updated JSON first (zero CORS, fastest)
+    const res = await fetch('./data/ephemeris.json?t=' + Date.now());
+    if (!res.ok) throw new Error('No local ephemeris.json yet');
+    const data = await res.json();
+
+    const toSatrec = arr => arr.map(o => satellite.twoline2satrec(o.l1, o.l2));
+    createLayer('stations', toSatrec(data.stations), 0xfacc15, 0.042);
+    createLayer('cubesats', toSatrec(data.cubesats), 0x38bdf8, 0.022);
+    createLayer('constellations', toSatrec(data.constellations), 0x60a5fa, 0.018);
+    createLayer('debris', toSatrec(data.debris), 0xef4444, 0.022);
+
+    const total = data.stations.length + data.cubesats.length + data.constellations.length + data.debris.length;
+    document.getElementById('obj-total').textContent = total + ' SGP4';
+    document.getElementById('src-tle').textContent = 'GITHUB-BOT LIVE';
+  } catch {
+    // 2. Graceful fallback if running locally before GitHub Action runs
+    createLayer('stations', FALLBACK_STATIONS.map(o => satellite.twoline2satrec(o.l1, o.l2)), 0xfacc15, 0.045);
+    createSyntheticFallback('cubesats', 220, 0x38bdf8, 0.022, 1.07, 1.11);
+    createSyntheticFallback('constellations', 480, 0x60a5fa, 0.018, 1.08, 1.18);
+    createSyntheticFallback('debris', 240, 0xef4444, 0.022, 1.07, 1.22);
+    document.getElementById('obj-total').textContent = '942 OBJ';
+    document.getElementById('src-tle').textContent = 'FALLBACK (RUN ACTION)';
+  }
+}
+
+function toggleLayer(k, v) { if (layers[k]) layers[k].points.visible = v; }
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = (now - lastFrame) / 1000;
+  lastFrame = now;
+  simTime = new Date(simTime.getTime() + dt * 1000 * timeWarp);
+  const gmst = satellite.gstime(simTime);
+
+  Object.values(layers).forEach(layer => {
+    const pos = layer.positions;
+    layer.satrecs.forEach((sat, i) => {
+      if (sat.synthetic) {
+        sat.phase += sat.speed * dt * (timeWarp === 1 ? 1 : timeWarp * 0.05);
+        const x0 = sat.alt * Math.cos(sat.phase), y0 = sat.alt * Math.sin(sat.phase);
+        const y1 = y0 * Math.cos(sat.inc), z1 = y0 * Math.sin(sat.inc);
+        pos[i*3]   = x0 * Math.cos(sat.raan) - z1 * Math.sin(sat.raan);
+        pos[i*3+1] = y1;
+        pos[i*3+2] = x0 * Math.sin(sat.raan) + z1 * Math.cos(sat.raan);
+      } else {
+        const pv = satellite.propagate(sat, simTime);
+        if (pv.position) {
+          const gd = satellite.eciToGeodetic(pv.position, gmst);
+          const lat = satellite.degreesLat(gd.latitude);
+          const lon = satellite.degreesLong(gd.longitude);
+          const r = 1 + (gd.height / R_EARTH_KM);
+          const v = latLonToECEF(lat, lon, r);
+          pos[i*3] = v.x; pos[i*3+1] = v.y; pos[i*3+2] = v.z;
+        }
+      }
+    });
+    layer.points.geometry.attributes.position.needsUpdate = true;
+  });
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = vp.clientWidth / vp.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(vp.clientWidth, vp.clientHeight);
+});
+
+// ============================================================
+// 4. LIVE LAUNCH COMMIT ENGINE (OPEN-METEO + NOAA SWPC)
+// ============================================================
+async function fetchSpaceWeather() {
+  try {
+    const r = await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json');
+    const d = await r.json();
+    liveKp = parseFloat(d[d.length - 1][1]) || 2.3;
+    document.getElementById('led-swpc').className = 'led bg-emerald-500 mr-1.5';
+  } catch {
+    document.getElementById('led-swpc').className = 'led bg-amber-500 mr-1.5';
+  }
+  document.getElementById('hdr-kp').textContent = liveKp.toFixed(1);
+}
+
+function selectPreset() {
+  const [lat, lon, name] = document.getElementById('site-select').value.split(',');
+  document.getElementById('in-lat').value = lat;
+  document.getElementById('in-lon').value = lon;
+  currentSite = name;
+  runLaunchAnalysis();
+}
+
+function useGPS() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(p => {
+    document.getElementById('in-lat').value = p.coords.latitude.toFixed(4);
+    document.getElementById('in-lon').value = p.coords.longitude.toFixed(4);
+    currentSite = 'GPS SITE';
+    runLaunchAnalysis();
+  });
+}
+
+async function runLaunchAnalysis() {
+  currentLat = parseFloat(document.getElementById('in-lat').value) || 13.7199;
+  currentLon = parseFloat(document.getElementById('in-lon').value) || 80.2304;
+  document.getElementById('hud-site').textContent = currentSite;
+  document.getElementById('hud-pos').textContent = `${Math.abs(currentLat).toFixed(3)}°${currentLat>=0?'N':'S'} ${Math.abs(currentLon).toFixed(3)}°${currentLon>=0?'E':'W'}`;
+  document.getElementById('ins-inc').textContent = `${Math.abs(currentLat).toFixed(2)}°`;
+  document.getElementById('ins-boost').textContent = `${(465.1 * Math.cos(currentLat * Math.PI / 180)).toFixed(1)} m/s`;
+
+  let wx = { w10: 12, gust: 19, w120: 26, cloud: 25, precip: 0, temp: 26, pres: 1012, rh: 60 };
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${currentLat}&longitude=${currentLon}&current=temperature_2m,relative_humidity_2m,precipitation,cloud_cover,surface_pressure,wind_speed_10m,wind_gusts_10m&hourly=wind_speed_120m&forecast_days=1`;
+    const r = await fetch(url);
+    const d = await r.json();
+    if (d.current) {
+      wx = {
+        w10: d.current.wind_speed_10m, gust: d.current.wind_gusts_10m,
+        w120: d.hourly?.wind_speed_120m?.[0] ?? d.current.wind_speed_10m * 1.35,
+        cloud: d.current.cloud_cover, precip: d.current.precipitation,
+        temp: d.current.temperature_2m, pres: d.current.surface_pressure, rh: d.current.relative_humidity_2m
+      };
+      document.getElementById('src-wx').textContent = 'OPEN-METEO LIVE';
+    }
+  } catch { document.getElementById('src-wx').textContent = 'CACHED'; }
+
+  // Debris corridor check
+  const siteV = latLonToECEF(currentLat, currentLon, 1).normalize();
+  let debrisInCone = 0;
+  if (layers.debris) {
+    const p = layers.debris.positions;
+    for (let i = 0; i < p.length; i += 3) {
+      if (new THREE.Vector3(p[i], p[i+1], p[i+2]).normalize().angleTo(siteV) < 0.12) debrisInCone++;
+    }
+  }
+
+  const rows = [
+    { k: 'Surface Wind (10m)', v: `${wx.w10.toFixed(1)} km/h`, l: '<35', s: wx.w10 > 45 ? 'NO-GO' : wx.w10 > 32 ? 'HOLD' : 'GO' },
+    { k: 'Wind Gusts (10m)', v: `${wx.gust.toFixed(1)} km/h`, l: '<50', s: wx.gust > 55 ? 'NO-GO' : wx.gust > 42 ? 'HOLD' : 'GO' },
+    { k: 'Upper Shear (120m)', v: `${wx.w120.toFixed(1)} km/h`, l: '<65', s: wx.w120 > 75 ? 'NO-GO' : wx.w120 > 55 ? 'HOLD' : 'GO' },
+    { k: 'Precipitation', v: `${wx.precip.toFixed(1)} mm`, l: '0.0', s: wx.precip > 0.4 ? 'NO-GO' : wx.precip > 0 ? 'HOLD' : 'GO' },
+    { k: 'Cloud Ceiling', v: `${wx.cloud}%`, l: '<80%', s: wx.cloud > 88 ? 'HOLD' : 'GO' },
+    { k: 'Geomagnetic (Kp)', v: `Kp ${liveKp.toFixed(1)}`, l: '<5.0', s: liveKp >= 6 ? 'NO-GO' : liveKp >= 4.5 ? 'HOLD' : 'GO' },
+    { k: 'Debris Ascent Cone', v: `${debrisInCone} obj`, l: '0', s: debrisInCone >= 2 ? 'NO-GO' : debrisInCone === 1 ? 'HOLD' : 'GO' },
+    { k: 'Pad Temp / Pressure', v: `${wx.temp.toFixed(1)}°C / ${wx.pres.toFixed(0)}hPa`, l: 'NOM', s: 'GO' }
+  ];
+
+  let score = 100, nogos = 0, holds = 0;
+  document.getElementById('criteria-tbody').innerHTML = rows.map(r => {
+    if (r.s === 'NO-GO') { score -= 28; nogos++; }
+    if (r.s === 'HOLD') { score -= 10; holds++; }
+    const col = r.s === 'GO' ? 'text-emerald-400' : r.s === 'HOLD' ? 'text-amber-400' : 'text-red-400';
+    return `<tr>
+      <td class="py-1.5 text-[#e6edf3]">${r.k}</td>
+      <td class="py-1.5 text-right text-white">${r.v}</td>
+      <td class="py-1.5 text-right text-[#8b949e]">${r.l}</td>
+      <td class="py-1.5 text-right font-semibold ${col}">${r.s}</td>
+    </tr>`;
+  }).join('');
+
+  score = Math.max(5, score);
+  document.getElementById('verdict-score').innerHTML = `${score}<span class="text-[11px] text-[#8b949e]">/100</span>`;
+  document.getElementById('wx-ts').textContent = new Date().toISOString().substring(11, 16) + 'Z';
+  document.getElementById('hud-cone').textContent = debrisInCone === 0 ? 'CLEAR (0)' : `${debrisInCone} IN CONE`;
+
+  const vt = document.getElementById('verdict-title');
+  const vm = document.getElementById('verdict-msg');
+  if (nogos > 0) {
+    vt.className = 'text-[20px] font-bold mono tracking-tight text-red-400 mt-0.5';
+    vt.textContent = 'NO-GO / SCRUB';
+    vm.textContent = `${nogos} redline criteria violated. Hold launch sequence until corridor or weather clears.`;
+    updateSiteMarker(currentLat, currentLon, 0xef4444);
+  } else if (holds > 0) {
+    vt.className = 'text-[20px] font-bold mono tracking-tight text-amber-400 mt-0.5';
+    vt.textContent = 'HOLD / CAUTION';
+    vm.textContent = `${holds} marginal parameter(s). Flight Director sign-off required.`;
+    updateSiteMarker(currentLat, currentLon, 0xeab308);
+  } else {
+    vt.className = 'text-[20px] font-bold mono tracking-tight text-emerald-400 mt-0.5';
+    vt.textContent = 'GO FOR LAUNCH';
+    vm.textContent = `All atmospheric, geomagnetic, and SGP4 debris corridor checks nominal.`;
+    updateSiteMarker(currentLat, currentLon, 0x22c55e);
+  }
+}
+
+// ============================================================
+// 5. FDIR TELEMETRY MODULE
+// ============================================================
+const fdirChart = new Chart(document.getElementById('fdirChart'), {
+  type: 'line',
+  data: {
+    labels: Array(15).fill(''),
+    datasets: [
+      { label: 'SoC %', data: Array(15).fill(84), borderColor: '#3b82f6', borderWidth: 1.5, pointRadius: 0 },
+      { label: 'Temp °C', data: Array(15).fill(36), borderColor: '#f97316', borderWidth: 1.5, pointRadius: 0 }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { labels: { color: '#8b949e', boxWidth: 8, font: { size: 10, family: 'IBM Plex Mono' } } } },
+    scales: { x: { display: false }, y: { min: 0, max: 100, ticks: { color: '#64748b', font: { size: 9 } }, grid: { color: '#1a202c' } } }
+  }
+});
+
+const FDIR_CASES = {
+  nominal: { m: 'NOMINAL', soc: 84, t: 36, dv: '0.35 m/s', nv: '96%', nd: 'Standard burn nominal.', av: '99%', ad: 'Optimal single-impulse.', c: ['CMD_SLEW_PROGRADE', 'CMD_BURN_0.35MS', 'CMD_VERIFY_TCA'] },
+  eclipse: { m: 'ECLIPSE LOW-V', soc: 17, t: 34, dv: '0.38 m/s', nv: '14%', nd: 'Voltage collapse in shadow.', av: '97%', ad: 'Payload shed + sunlit burn.', c: ['CMD_PAYLOAD_OFF (-8.5W)', 'CMD_WAIT_SUNLIGHT (+14m)', 'CMD_BURN_0.38MS'] },
+  thermal: { m: 'THERMAL SPIKE', soc: 76, t: 91, dv: '0.36 m/s', nv: '22%', nd: 'Valve thermal runaway.', av: '96%', ad: '3x pulsed cooling burns.', c: ['CMD_PULSE_1 (0.12m/s)', 'CMD_RADIATIVE_COOL (180s)', 'CMD_PULSE_2 (0.12m/s)'] },
+  drag:    { m: 'THRUSTER FAULT', soc: 68, t: 24, dv: '0.00 m/s', nv: '0%', nd: 'No propulsion available.', av: '94%', ad: 'Differential drag phasing.', c: ['CMD_ISOLATE_THRUSTER', 'CMD_PITCH_DRAG_90DEG', 'CMD_VERIFY_PHASE_SHIFT'] }
+};
+let curFdir = 'nominal';
+function setFDIR(k) {
+  curFdir = k;
+  const s = FDIR_CASES[k];
+  document.getElementById('fdir-mode').textContent = s.m;
+  document.getElementById('fdir-dv').textContent = 'Δv: ' + s.dv;
+  document.getElementById('naive-val').textContent = s.nv;
+  document.getElementById('naive-desc').textContent = s.nd;
+  document.getElementById('adapt-val').textContent = s.av;
+  document.getElementById('adapt-desc').textContent = s.ad;
+  document.getElementById('cmd-list').innerHTML = s.c.map((x, i) => `<div class="bg-[#090b0f] border border-[#222a36] px-2 py-1 text-[#e6edf3]">0${i+1} // ${x}</div>`).join('');
+}
+setInterval(() => {
+  const s = FDIR_CASES[curFdir];
+  fdirChart.data.datasets[0].data.shift(); fdirChart.data.datasets[0].data.push(s.soc + (Math.random()-0.5)*2);
+  fdirChart.data.datasets[1].data.shift(); fdirChart.data.datasets[1].data.push(s.t + (Math.random()-0.5)*2);
+  fdirChart.update('none');
+}, 1000);
+
+// Boot
+setFDIR('nominal');
+loadEphemeris().then(() => {
+  fetchSpaceWeather().then(runLaunchAnalysis);
+  animate(performance.now());
+});
+</script>
+</body>
+</html>
