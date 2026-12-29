@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AEGIS-LEO v3.0 | Flight Dynamics, Ephemeris &amp; Launch Commit Console</title>
+  <title>AEGIS-LEO v5.0 | Real-Time Orbital Surveillance &amp; Launch Ops</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -11,829 +11,581 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
-    :root {
-      --bg-0: #090b0f;
-      --bg-1: #0f131a;
-      --bg-2: #151b24;
-      --border: #222a36;
-      --text-hi: #e6edf3;
-      --text-mid: #8b949e;
-    }
+    :root { --bg-0:#06080c; --bg-1:#0c1017; --bg-2:#121822; --border:#1e2633; --hi:#e6edf3; --mid:#8b949e; }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--bg-0);
-      color: var(--text-hi);
-      font-family: 'IBM Plex Sans', -apple-system, sans-serif;
-      overflow: hidden;
-      font-variant-numeric: tabular-nums;
-    }
-    .mono { font-family: 'IBM Plex Mono', monospace; }
-    .panel { background: var(--bg-1); border: 1px solid var(--border); }
-    .hairline-b { border-bottom: 1px solid var(--border); }
-    .hairline-l { border-left: 1px solid var(--border); }
-    .hairline-t { border-top: 1px solid var(--border); }
-    ::-webkit-scrollbar { width: 4px; height: 4px; }
-    ::-webkit-scrollbar-track { background: var(--bg-0); }
-    ::-webkit-scrollbar-thumb { background: #2d3748; }
-    .led { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+    body { margin:0; background:var(--bg-0); color:var(--hi); font-family:'IBM Plex Sans',sans-serif; overflow:hidden; font-variant-numeric:tabular-nums; }
+    .mono { font-family:'IBM Plex Mono',monospace; }
+    .panel { background:rgba(12,16,23,0.90); border:1px solid var(--border); backdrop-filter:blur(8px); }
+    .hb { border-bottom:1px solid var(--border); } .hl { border-left:1px solid var(--border); } .ht { border-top:1px solid var(--border); }
+    ::-webkit-scrollbar { width:4px; } ::-webkit-scrollbar-track { background:var(--bg-0); } ::-webkit-scrollbar-thumb { background:#2d3748; }
+    .led { width:6px; height:6px; border-radius:50%; display:inline-block; }
+    .tab-btn { padding:4px 9px; font-size:10px; font-weight:500; letter-spacing:0.04em; color:#8b949e; }
+    .tab-btn.active { background:#1c2432; color:#fff; }
   </style>
 </head>
 <body class="h-screen w-screen flex flex-col text-[12px] select-none">
 
-  <!-- TOP TELEMETRY BAR -->
-  <header class="h-11 px-3 flex items-center justify-between bg-[#0c0f15] hairline-b shrink-0 z-20">
+  <!-- TOP BAR -->
+  <header class="h-11 px-3 flex items-center justify-between bg-[#080b10] hb shrink-0 z-20">
     <div class="flex items-center gap-3">
       <div class="flex items-center gap-2">
-        <span class="w-2 h-2 bg-blue-500 inline-block"></span>
-        <span class="font-semibold tracking-widest text-[13px] text-white uppercase">AEGIS-LEO</span>
-        <span class="text-[10px] mono text-[#8b949e] border border-[#222a36] px-1.5 py-0.5">FDS-3.0</span>
+        <span class="w-2 h-2 bg-sky-500 inline-block"></span>
+        <span class="font-semibold tracking-[0.16em] text-[13px] text-white uppercase">AEGIS-LEO</span>
+        <span class="text-[10px] mono text-[#8b949e] border border-[#1e2633] px-1.5 py-0.5">FDS-5.0</span>
       </div>
-      <div class="h-4 w-px bg-[#222a36] hidden sm:block"></div>
-      <div class="hidden md:flex items-center gap-4 mono text-[11px] text-[#8b949e]">
-        <span><i id="led-tle" class="led bg-emerald-500 mr-1.5"></i>TLE: <b id="src-tle" class="text-[#e6edf3]">LOADING</b></span>
-        <span><i id="led-wx" class="led bg-emerald-500 mr-1.5"></i>METEO: <b id="src-wx" class="text-[#e6edf3]">LIVE</b></span>
-        <span><i id="led-swpc" class="led bg-emerald-500 mr-1.5"></i>Kp: <b id="hdr-kp" class="text-[#e6edf3]">--</b></span>
-        <span>MOON: <b id="hdr-moon" class="text-[#e6edf3]">--%</b></span>
+      <div class="hidden lg:flex items-center gap-4 mono text-[10px] text-[#8b949e]">
+        <span><i class="led bg-emerald-500 mr-1.5"></i>TLE: <b id="src-tle" class="text-white">SYNC</b></span>
+        <span><i class="led bg-emerald-500 mr-1.5"></i>WX: <b id="src-wx" class="text-white">LIVE</b></span>
+        <span><i class="led bg-sky-400 mr-1.5"></i>Kp: <b id="hdr-kp" class="text-white">--</b></span>
+        <span>MOON: <b id="hdr-moon" class="text-white">--%</b></span>
       </div>
     </div>
-
     <div class="flex items-center gap-3">
-      <div class="hidden sm:flex items-center gap-3 mono text-[11px]">
-        <span class="text-[#8b949e]">UTC <b id="hdr-utc" class="text-[#e6edf3]">--:--:--Z</b></span>
-      </div>
-      <div class="flex border border-[#222a36] bg-[#090b0f]">
-        <button id="btn-tab-launch" onclick="switchTab('launch')" class="px-2.5 py-1 text-[10px] font-medium bg-[#1f2937] text-white">LAUNCH</button>
-        <button id="btn-tab-windows" onclick="switchTab('windows')" class="px-2.5 py-1 text-[10px] font-medium text-[#8b949e] hover:text-white">WINDOWS &amp; PREP</button>
-        <button id="btn-tab-fdir" onclick="switchTab('fdir')" class="px-2.5 py-1 text-[10px] font-medium text-[#8b949e] hover:text-white">FDIR</button>
+      <span class="hidden sm:inline mono text-[10px] text-[#8b949e]">UTC <b id="hdr-utc" class="text-white">--:--:--Z</b></span>
+      <div class="flex border border-[#1e2633] bg-[#06080c]">
+        <button id="t-launch" onclick="switchTab('launch')" class="tab-btn active">MISSION</button>
+        <button id="t-ops" onclick="switchTab('ops')" class="tab-btn">LAUNCH OPS</button>
+        <button id="t-traffic" onclick="switchTab('traffic')" class="tab-btn">SPACE TRAFFIC</button>
+        <button id="t-fdir" onclick="switchTab('fdir')" class="tab-btn">FDIR</button>
       </div>
     </div>
   </header>
 
-  <!-- MAIN WORKSPACE -->
+  <!-- WORKSPACE -->
   <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
 
-    <!-- LEFT: 3D SGP4 + SUN + MOON VIEWPORT -->
-    <main class="relative flex-1 bg-[#05070a] overflow-hidden min-h-[42vh]">
-      <div id="viewport" class="w-full h-full"></div>
+    <!-- 3D VIEWPORT -->
+    <main class="relative flex-1 bg-[#030508] overflow-hidden min-h-[42vh]">
+      <div id="viewport" class="w-full h-full cursor-crosshair"></div>
 
-      <!-- LAYER CONTROLS -->
-      <div class="absolute top-3 left-3 panel p-2.5 w-56 z-10 bg-[#0f131a]/90">
-        <div class="flex items-center justify-between pb-1.5 mb-2 hairline-b">
-          <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">3D Layers</span>
-          <span id="obj-total" class="mono text-[10px] text-white">0 OBJ</span>
+      <!-- HOVER / CLICK HINT -->
+      <div id="hover-tip" class="hidden absolute pointer-events-none panel px-2 py-1 mono text-[10px] text-white z-30"></div>
+
+      <!-- LAYERS -->
+      <div class="absolute top-3 left-3 panel p-2.5 w-52 z-10">
+        <div class="flex items-center justify-between pb-1.5 mb-2 hb">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">Catalog (Click Any Dot)</span>
+          <span id="obj-total" class="mono text-[10px] text-white">0</span>
         </div>
-        <div class="space-y-1.5 text-[11px]">
-          <label class="flex items-center justify-between cursor-pointer">
-            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#38bdf8]"></span>CubeSats</span>
-            <input type="checkbox" checked onchange="toggleLayer('cubesats', this.checked)" class="accent-blue-500" />
-          </label>
-          <label class="flex items-center justify-between cursor-pointer">
-            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#60a5fa]"></span>Constellations</span>
-            <input type="checkbox" checked onchange="toggleLayer('constellations', this.checked)" class="accent-blue-500" />
-          </label>
-          <label class="flex items-center justify-between cursor-pointer">
-            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#facc15]"></span>Stations (ISS/CSS)</span>
-            <input type="checkbox" checked onchange="toggleLayer('stations', this.checked)" class="accent-yellow-400" />
-          </label>
-          <label class="flex items-center justify-between cursor-pointer">
-            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#ef4444]"></span>Tracked Debris</span>
-            <input type="checkbox" checked onchange="toggleLayer('debris', this.checked)" class="accent-red-500" />
-          </label>
-          <label class="flex items-center justify-between cursor-pointer pt-1 hairline-t">
-            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#fde047] rounded-full"></span>Sun &amp; Moon Bodies</span>
-            <input type="checkbox" checked onchange="toggleCelestials(this.checked)" class="accent-yellow-400" />
-          </label>
+        <div class="space-y-1 text-[11px]">
+          <label class="flex items-center justify-between cursor-pointer"><span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#38bdf8]"></span>CubeSats</span><input type="checkbox" checked onchange="toggleLayer('cubesats', this.checked)" class="accent-sky-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#60a5fa]"></span>Constellations</span><input type="checkbox" checked onchange="toggleLayer('constellations', this.checked)" class="accent-blue-500" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#facc15]"></span>Stations</span><input type="checkbox" checked onchange="toggleLayer('stations', this.checked)" class="accent-yellow-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#ef4444]"></span>Tracked Debris</span><input type="checkbox" checked onchange="toggleLayer('debris', this.checked)" class="accent-red-500" /></label>
+          <label class="flex items-center justify-between cursor-pointer pt-1 ht"><span class="flex items-center gap-2"><span class="w-2 h-2 bg-[#fde047] rounded-full"></span>Sun &amp; Moon</span><input type="checkbox" checked onchange="celGroup.visible=this.checked" class="accent-yellow-400" /></label>
         </div>
-        <div class="mt-2.5 pt-2 hairline-t flex items-center justify-between mono text-[10px] text-[#8b949e]">
-          <span>RATE: <b id="rate-lbl" class="text-white">1x</b></span>
+        <div class="mt-2 pt-2 ht flex items-center justify-between mono text-[10px] text-[#8b949e]">
+          <span>RATE <b id="rate-lbl" class="text-white">1x</b></span>
           <div class="flex gap-1">
-            <button onclick="setWarp(1)" class="px-1.5 py-0.5 bg-[#151b24] border border-[#222a36] hover:border-blue-500 text-white">1x</button>
-            <button onclick="setWarp(60)" class="px-1.5 py-0.5 bg-[#151b24] border border-[#222a36] hover:border-blue-500 text-white">60x</button>
-            <button onclick="setWarp(600)" class="px-1.5 py-0.5 bg-[#151b24] border border-[#222a36] hover:border-blue-500 text-white">600x</button>
+            <button onclick="setWarp(1)" class="px-1.5 py-0.5 bg-[#121822] border border-[#1e2633] hover:border-sky-500 text-white">1x</button>
+            <button onclick="setWarp(60)" class="px-1.5 py-0.5 bg-[#121822] border border-[#1e2633] hover:border-sky-500 text-white">60x</button>
+            <button onclick="setWarp(600)" class="px-1.5 py-0.5 bg-[#121822] border border-[#1e2633] hover:border-sky-500 text-white">600x</button>
           </div>
         </div>
       </div>
 
       <!-- BOTTOM HUD -->
-      <div class="absolute bottom-3 left-3 right-3 lg:right-auto panel px-3 py-2 bg-[#0f131a]/90 flex flex-wrap items-center gap-x-4 gap-y-1 mono text-[11px] z-10">
-        <div><span class="text-[#8b949e]">SITE:</span> <b id="hud-site" class="text-white">SDSC SHAR</b></div>
-        <div><span class="text-[#8b949e]">MISSION:</span> <b id="hud-mission" class="text-sky-400">CUBESAT SSO</b></div>
-        <div><span class="text-[#8b949e]">AZIMUTH:</span> <b id="hud-az" class="text-white">--°</b></div>
-        <div><span class="text-[#8b949e]">CONE:</span> <b id="hud-cone" class="text-emerald-400">CLEAR</b></div>
+      <div class="absolute bottom-3 left-3 right-3 lg:right-auto panel px-3 py-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 mono text-[10px] z-10">
+        <div><span class="text-[#8b949e]">SITE</span> <b id="hud-site" class="text-white">SHAR</b></div>
+        <div><span class="text-[#8b949e]">CRAFT</span> <b id="hud-craft" class="text-sky-400">CUBESAT 3U</b></div>
+        <div><span class="text-[#8b949e]">AZ</span> <b id="hud-az" class="text-white">--°</b></div>
+        <div><span class="text-[#8b949e]">SELECTED</span> <b id="hud-sel" class="text-amber-400">NONE</b></div>
       </div>
     </main>
 
-    <!-- RIGHT: INSPECTOR SIDEBAR -->
-    <aside class="w-full lg:w-[445px] xl:w-[475px] bg-[#0c0f15] hairline-l flex flex-col overflow-hidden shrink-0">
+    <!-- RIGHT INSPECTOR -->
+    <aside class="w-full lg:w-[450px] xl:w-[480px] bg-[#090d13] hl flex flex-col overflow-hidden shrink-0">
 
-      <!-- ==================== TAB 1: LAUNCH COMMIT ==================== -->
-      <section id="panel-launch" class="flex-1 overflow-y-auto divide-y divide-[#222a36]">
-
-        <div class="p-3.5 space-y-2.5">
+      <!-- TAB 1: MISSION -->
+      <section id="panel-launch" class="flex-1 overflow-y-auto divide-y divide-[#1e2633]">
+        <div class="p-3.5 space-y-2">
           <div class="flex items-center justify-between">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">01 / Site &amp; Mission Profile</span>
-            <button onclick="useGPS()" class="mono text-[10px] px-2 py-0.5 bg-[#151b24] border border-[#222a36] hover:border-blue-500 text-[#e6edf3]">USE GPS</button>
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">01 / Spacecraft &amp; Orbit</span>
+            <span class="mono text-[9px] text-sky-400">CUSTOMIZABLE</span>
           </div>
-
-          <select id="mission-select" onchange="runLaunchAnalysis()" class="w-full bg-[#090b0f] border border-blue-500/40 px-2.5 py-1.5 text-[12px] text-sky-300 font-medium focus:outline-none focus:border-blue-400">
-            <option value="sso">3U/6U CubeSat — Sun-Synchronous (525 km, 97.5°)</option>
-            <option value="leo">IoT / Comms Constellation — Prograde LEO (550 km, 51.6°)</option>
-            <option value="iss">ISS Rendezvous Cargo / Crew (420 km, 51.6°)</option>
-            <option value="gto">Geostationary Comms — GTO (250×35,786 km, 10°)</option>
-            <option value="tli">Lunar Transfer — TLI SmallSat (Moon-Aligned)</option>
+          <select id="craft-preset" onchange="applyCraftPreset()" class="w-full bg-[#06080c] border border-[#1e2633] px-2.5 py-1.5 text-[12px] text-sky-300 font-medium">
+            <option value="sso">3U CubeSat — Sun-Synchronous (525 km, 97.5°)</option>
+            <option value="cubesat6u">6U Research CubeSat — LEO (480 km, 53.0°)</option>
+            <option value="iss">ISS Cargo / Rendezvous (420 km, 51.64°)</option>
+            <option value="gto">Comms Sat — GTO (250×35,786 km, 10.0°)</option>
+            <option value="custom">★ Custom Spacecraft / Satellite</option>
           </select>
+          <div id="custom-box" class="hidden grid grid-cols-2 gap-1.5 pt-1 mono text-[10px]">
+            <div class="col-span-2"><label class="text-[#8b949e]">NAME</label><input id="c-name" value="AEGIS-CUSTOM-1" class="w-full bg-[#06080c] border border-[#1e2633] px-2 py-1 text-white" /></div>
+            <div><label class="text-[#8b949e]">MASS (kg)</label><input id="c-mass" type="number" value="12" class="w-full bg-[#06080c] border border-[#1e2633] px-2 py-1 text-white" /></div>
+            <div><label class="text-[#8b949e]">ALT (km)</label><input id="c-alt" type="number" value="600" min="160" max="36000" class="w-full bg-[#06080c] border border-[#1e2633] px-2 py-1 text-white" /></div>
+            <div><label class="text-[#8b949e]">INC (°)</label><input id="c-inc" type="number" value="65" min="0" max="120" step="0.1" class="w-full bg-[#06080c] border border-[#1e2633] px-2 py-1 text-white" /></div>
+            <div><label class="text-[#8b949e]">MAX WIND</label><input id="c-wind" type="number" value="35" class="w-full bg-[#06080c] border border-[#1e2633] px-2 py-1 text-white" /></div>
+          </div>
+        </div>
 
-          <select id="site-select" onchange="selectPreset()" class="w-full bg-[#090b0f] border border-[#222a36] px-2.5 py-1.5 text-[12px] text-white focus:outline-none focus:border-blue-500">
+        <div class="p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">02 / Launch Site</span>
+            <button onclick="useGPS()" class="mono text-[9px] px-2 py-0.5 bg-[#121822] border border-[#1e2633] hover:border-sky-500">USE GPS</button>
+          </div>
+          <select id="site-select" onchange="selectPresetSite()" class="w-full bg-[#06080c] border border-[#1e2633] px-2.5 py-1.5 text-[12px] text-white">
             <option value="13.7199,80.2304,SDSC Sriharikota (ISRO)">SDSC Sriharikota (ISRO), India</option>
-            <option value="8.3992,78.0558,Kulasekarapattinam (SSLV)">Kulasekarapattinam (ISRO SSLV), India</option>
+            <option value="8.3992,78.0558,Kulasekarapattinam (SSLV)">Kulasekarapattinam (SSLV), India</option>
             <option value="28.5729,-80.6490,Kennedy Space Center LC-39A">Kennedy Space Center LC-39A, USA</option>
             <option value="34.7420,-120.5724,Vandenberg SFB SLC-4E">Vandenberg SFB SLC-4E, USA</option>
             <option value="5.2360,-52.7686,Guiana Space Centre (Kourou)">Guiana Space Centre (Kourou)</option>
-            <option value="26.8467,80.9462,Lucknow Ground Test">Lucknow, India (Custom Test)</option>
+            <option value="26.8467,80.9462,Lucknow Test Site">Lucknow, India (Custom)</option>
           </select>
-
-          <div class="grid grid-cols-3 gap-2">
-            <div>
-              <label class="block mono text-[9px] text-[#8b949e] mb-0.5">LAT (DEG)</label>
-              <input id="in-lat" type="number" step="0.0001" value="13.7199" class="w-full bg-[#090b0f] border border-[#222a36] px-2 py-1 mono text-[11px] text-white" />
-            </div>
-            <div>
-              <label class="block mono text-[9px] text-[#8b949e] mb-0.5">LON (DEG)</label>
-              <input id="in-lon" type="number" step="0.0001" value="80.2304" class="w-full bg-[#090b0f] border border-[#222a36] px-2 py-1 mono text-[11px] text-white" />
-            </div>
-            <div class="flex items-end">
-              <button onclick="runLaunchAnalysis()" class="w-full py-1 bg-blue-600 hover:bg-blue-500 text-white font-semibold mono text-[11px]">COMPUTE</button>
-            </div>
+          <div class="grid grid-cols-3 gap-1.5 mono text-[10px]">
+            <div><label class="text-[#8b949e]">LAT</label><input id="in-lat" type="number" step="0.0001" value="13.7199" class="w-full bg-[#06080c] border border-[#1e2633] px-2 py-1 text-white" /></div>
+            <div><label class="text-[#8b949e]">LON</label><input id="in-lon" type="number" step="0.0001" value="80.2304" class="w-full bg-[#06080c] border border-[#1e2633] px-2 py-1 text-white" /></div>
+            <div class="flex items-end"><button onclick="runAnalysis()" class="w-full py-1 bg-sky-600 hover:bg-sky-500 text-white font-semibold">COMPUTE</button></div>
           </div>
         </div>
 
-        <!-- VERDICT -->
-        <div class="p-3.5 bg-[#0f131a]">
+        <div class="p-3.5 bg-[#0c1017]">
           <div class="flex items-baseline justify-between">
-            <div>
-              <div class="mono text-[9px] uppercase tracking-widest text-[#8b949e]">LAUNCH COMMIT STATUS</div>
-              <div id="verdict-title" class="text-[20px] font-bold mono tracking-tight text-emerald-400 mt-0.5">EVALUATING...</div>
-            </div>
-            <div class="text-right mono">
-              <div class="text-[9px] text-[#8b949e]">READINESS</div>
-              <div id="verdict-score" class="text-[20px] font-bold text-white">--<span class="text-[11px] text-[#8b949e]">/100</span></div>
-            </div>
+            <div><div class="mono text-[9px] text-[#8b949e]">LAUNCH COMMIT</div><div id="verdict-title" class="text-[19px] font-bold mono text-emerald-400">EVALUATING...</div></div>
+            <div class="text-right mono"><div class="text-[9px] text-[#8b949e]">SCORE</div><div id="verdict-score" class="text-[19px] font-bold text-white">--/100</div></div>
           </div>
-          <p id="verdict-msg" class="text-[11px] text-[#8b949e] mt-1.5 leading-snug">Computing mission azimuth, atmospheric profiles, and orbital corridor...</p>
+          <p id="verdict-msg" class="text-[11px] text-[#8b949e] mt-1 leading-snug">Computing azimuth, target orbit ring, and live meteorology...</p>
         </div>
 
-        <!-- LAUNCH ANGLES & INSERTION -->
-        <div class="p-3.5">
-          <span class="block text-[10px] font-semibold uppercase tracking-wider text-[#8b949e] mb-2">02 / Computed Launch Angles &amp; Mechanics</span>
-          <div class="grid grid-cols-2 gap-2 mono text-[11px]">
-            <div class="bg-[#090b0f] border border-[#222a36] p-2">
-              <div class="text-[9px] text-[#8b949e]">REQUIRED AZIMUTH (Az)</div>
-              <div id="ang-az" class="text-sky-400 font-semibold mt-0.5">--°</div>
-            </div>
-            <div class="bg-[#090b0f] border border-[#222a36] p-2">
-              <div class="text-[9px] text-[#8b949e]">TARGET INCLINATION</div>
-              <div id="ang-inc" class="text-white font-semibold mt-0.5">--°</div>
-            </div>
-            <div class="bg-[#090b0f] border border-[#222a36] p-2">
-              <div class="text-[9px] text-[#8b949e]">EARTH ROTATION BOOST</div>
-              <div id="ang-boost" class="text-emerald-400 font-semibold mt-0.5">-- m/s</div>
-            </div>
-            <div class="bg-[#090b0f] border border-[#222a36] p-2">
-              <div class="text-[9px] text-[#8b949e]">DOG-LEG PENALTY</div>
-              <div id="ang-dogleg" class="text-white font-semibold mt-0.5">NONE</div>
-            </div>
-          </div>
+        <div class="p-3.5 grid grid-cols-2 gap-1.5 mono text-[10px]">
+          <div class="bg-[#06080c] border border-[#1e2633] p-2"><div class="text-[#8b949e]">AZIMUTH</div><div id="m-az" class="text-sky-400 font-semibold text-[12px] mt-0.5">--°</div></div>
+          <div class="bg-[#06080c] border border-[#1e2633] p-2"><div class="text-[#8b949e]">ORBITAL VEL</div><div id="m-vel" class="text-white font-semibold text-[12px] mt-0.5">-- km/s</div></div>
+          <div class="bg-[#06080c] border border-[#1e2633] p-2"><div class="text-[#8b949e]">PERIOD</div><div id="m-per" class="text-white font-semibold text-[12px] mt-0.5">-- min</div></div>
+          <div class="bg-[#06080c] border border-[#1e2633] p-2"><div class="text-[#8b949e]">ROT. BOOST</div><div id="m-boost" class="text-emerald-400 font-semibold text-[12px] mt-0.5">-- m/s</div></div>
         </div>
 
-        <!-- LIVE COMMIT CRITERIA -->
         <div class="p-3.5">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">03 / Atmospheric &amp; Space Weather Criteria</span>
-            <span id="wx-ts" class="mono text-[9px] text-[#8b949e]">--:--Z</span>
-          </div>
-          <table class="w-full text-left border-collapse mono text-[11px]">
-            <thead>
-              <tr class="text-[9px] text-[#8b949e] hairline-b">
-                <th class="py-1 font-medium">PARAMETER</th>
-                <th class="py-1 font-medium text-right">OBS</th>
-                <th class="py-1 font-medium text-right">LIMIT</th>
-                <th class="py-1 font-medium text-right">STATE</th>
-              </tr>
-            </thead>
-            <tbody id="criteria-tbody" class="divide-y divide-[#1a202c]"></tbody>
-          </table>
+          <div class="flex justify-between mb-1.5"><span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">03 / Commit Criteria</span><span id="wx-ts" class="mono text-[9px] text-[#8b949e]">--:--Z</span></div>
+          <table class="w-full mono text-[10px]"><tbody id="criteria-tbody" class="divide-y divide-[#161c26]"></tbody></table>
         </div>
       </section>
 
-      <!-- ==================== TAB 2: WINDOWS & PREP ==================== -->
-      <section id="panel-windows" class="hidden flex-1 overflow-y-auto divide-y divide-[#222a36]">
-
-        <!-- SUN & MOON EPHEMERIS -->
-        <div class="p-3.5 space-y-2">
-          <span class="block text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">01 / Live Solar &amp; Lunar Ephemeris</span>
-          <div class="grid grid-cols-2 gap-2 mono text-[11px]">
-            <div class="bg-[#090b0f] border border-[#222a36] p-2.5">
-              <div class="text-[9px] text-amber-400">SOLAR VECTOR (SUN)</div>
-              <div class="mt-1">DECL: <b id="sun-dec" class="text-white">--°</b></div>
-              <div>PAD LST: <b id="sun-lst" class="text-white">--:--</b></div>
-              <div>SUN ELEV: <b id="sun-elev" class="text-white">--°</b></div>
-            </div>
-            <div class="bg-[#090b0f] border border-[#222a36] p-2.5">
-              <div class="text-[9px] text-slate-300">LUNAR VECTOR (MOON)</div>
-              <div class="mt-1">PHASE: <b id="moon-phase" class="text-white">--%</b></div>
-              <div>DECL: <b id="moon-dec" class="text-white">--°</b></div>
-              <div>ALIGN: <b id="moon-align" class="text-white">--</b></div>
-            </div>
-          </div>
-          <div class="bg-[#090b0f] border border-[#222a36] px-2.5 py-1.5 mono text-[10px] flex justify-between">
-            <span class="text-[#8b949e]">EST. ORBIT BETA ANGLE (β):</span>
-            <b id="beta-angle" class="text-sky-400">--°</b>
-          </div>
-        </div>
-
-        <!-- 48-HOUR PREDICTIVE LAUNCH WINDOWS -->
-        <div class="p-3.5 space-y-2">
+      <!-- TAB 2: LAUNCH OPS -->
+      <section id="panel-ops" class="hidden flex-1 overflow-y-auto divide-y divide-[#1e2633]">
+        <div class="p-3.5 space-y-2.5 bg-[#0c1017]">
           <div class="flex items-center justify-between">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">02 / Best Predictive Launch Windows (48h)</span>
-            <span class="mono text-[9px] text-sky-400">OPEN-METEO</span>
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">01 / Ascent &amp; Deployment Sequencer</span>
+            <span id="ops-state" class="mono text-[10px] text-emerald-400">STANDBY</span>
           </div>
-          <div id="windows-list" class="space-y-1.5 mono text-[11px]">
-            <div class="text-[#8b949e] text-[11px]">Scanning 48-hour atmospheric forecast...</div>
+          <div class="text-center bg-[#06080c] border border-[#1e2633] py-3">
+            <div class="mono text-[10px] text-[#8b949e]">MISSION ELAPSED TIME</div>
+            <div id="ops-clock" class="mono text-[26px] font-bold text-white">T - 00:15</div>
+            <div id="ops-phase" class="mono text-[11px] text-sky-400 mt-0.5">TERMINAL COUNT</div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="startLaunchSim()" class="py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold mono text-[11px]">START LAUNCH SIM</button>
+            <button onclick="resetLaunchSim()" class="py-1.5 bg-[#121822] border border-[#1e2633] hover:border-red-500 text-[#e6edf3] font-semibold mono text-[11px]">HOLD / RESET</button>
           </div>
         </div>
-
-        <!-- DYNAMIC PRE-LAUNCH PREP CHECKLIST -->
-        <div class="p-3.5 space-y-2">
-          <span class="block text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">03 / Pre-Launch Preparation (T-24h → T-0)</span>
-          <div id="prep-list" class="space-y-1.5 text-[11px]"></div>
+        <div class="p-3.5 grid grid-cols-2 gap-2 mono text-[11px]">
+          <div class="bg-[#06080c] border border-[#1e2633] p-2"><div class="text-[9px] text-[#8b949e]">ALTITUDE</div><div id="tel-alt" class="text-white font-semibold mt-0.5">0.0 km</div></div>
+          <div class="bg-[#06080c] border border-[#1e2633] p-2"><div class="text-[9px] text-[#8b949e]">VELOCITY</div><div id="tel-vel" class="text-white font-semibold mt-0.5">0.00 km/s</div></div>
+          <div class="bg-[#06080c] border border-[#1e2633] p-2"><div class="text-[9px] text-[#8b949e]">DOWNRANGE</div><div id="tel-dr" class="text-white font-semibold mt-0.5">0.0 km</div></div>
+          <div class="bg-[#06080c] border border-[#1e2633] p-2"><div class="text-[9px] text-[#8b949e]">AXIAL LOAD</div><div id="tel-g" class="text-sky-400 font-semibold mt-0.5">1.00 G</div></div>
         </div>
       </section>
 
-      <!-- ==================== TAB 3: ORBITAL FDIR ==================== -->
-      <section id="panel-fdir" class="hidden flex-1 overflow-y-auto divide-y divide-[#222a36]">
+      <!-- TAB 3: SPACE TRAFFIC & CLICKABLE OBJECT INSPECTOR -->
+      <section id="panel-traffic" class="hidden flex-1 overflow-y-auto divide-y divide-[#1e2633]">
+        <div class="p-3.5 bg-[#0c1017]">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">01 / Clicked / Selected Body Telemetry</span>
+            <span class="mono text-[9px] text-amber-400">90-MIN PATH DRAWN</span>
+          </div>
+          <div id="inspected-obj" class="mono text-[10px] bg-[#06080c] border border-[#1e2633] p-3 text-[#8b949e] leading-relaxed">
+            Click <b class="text-white">any dot directly on the 3D globe</b> (red debris, yellow station, cyan CubeSat) or pick from the list below to see its live TLE telemetry and predicted 90-minute orbital path.
+          </div>
+        </div>
+        <div class="p-3.5 space-y-2">
+          <span class="block text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">02 / Search Orbital Catalog</span>
+          <input id="obj-search" oninput="renderObjectList()" placeholder="Search ISS, STARLINK, CUBESAT, COSMOS..." class="w-full bg-[#06080c] border border-[#1e2633] px-2.5 py-1.5 mono text-[11px] text-white" />
+        </div>
+        <div id="obj-list" class="p-2 space-y-1 mono text-[10px]"></div>
+      </section>
+
+      <!-- TAB 4: FDIR -->
+      <section id="panel-fdir" class="hidden flex-1 overflow-y-auto divide-y divide-[#1e2633]">
         <div class="p-3.5 space-y-2">
           <span class="block text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">01 / Fault &amp; Conjunction Injection</span>
-          <div class="grid grid-cols-2 gap-1.5 mono text-[11px]">
-            <button onclick="setFDIR('nominal')" class="p-2 text-left bg-[#090b0f] border border-[#222a36] hover:border-blue-500">
-              <div class="text-emerald-400 font-semibold">1. NOMINAL</div>
-              <div class="text-[10px] text-[#8b949e]">Standard Δv burn</div>
-            </button>
-            <button onclick="setFDIR('eclipse')" class="p-2 text-left bg-[#090b0f] border border-[#222a36] hover:border-blue-500">
-              <div class="text-amber-400 font-semibold">2. ECLIPSE LOW-V</div>
-              <div class="text-[10px] text-[#8b949e]">SoC 17% in shadow</div>
-            </button>
-            <button onclick="setFDIR('thermal')" class="p-2 text-left bg-[#090b0f] border border-[#222a36] hover:border-blue-500">
-              <div class="text-orange-400 font-semibold">3. THERMAL SPIKE</div>
-              <div class="text-[10px] text-[#8b949e]">91°C split-burn</div>
-            </button>
-            <button onclick="setFDIR('drag')" class="p-2 text-left bg-[#090b0f] border border-[#222a36] hover:border-blue-500">
-              <div class="text-red-400 font-semibold">4. THRUSTER FAULT</div>
-              <div class="text-[10px] text-[#8b949e]">Zero-fuel Diff. Drag</div>
-            </button>
+          <div class="grid grid-cols-2 gap-1.5 mono text-[10px]">
+            <button onclick="setFDIR('nominal')" class="p-2 text-left bg-[#06080c] border border-[#1e2633] hover:border-sky-500"><div class="text-emerald-400 font-semibold">1. NOMINAL</div><div class="text-[#8b949e]">Prograde burn</div></button>
+            <button onclick="setFDIR('eclipse')" class="p-2 text-left bg-[#06080c] border border-[#1e2633] hover:border-sky-500"><div class="text-amber-400 font-semibold">2. ECLIPSE LOW-V</div><div class="text-[#8b949e]">SoC 17% shadow</div></button>
+            <button onclick="setFDIR('thermal')" class="p-2 text-left bg-[#06080c] border border-[#1e2633] hover:border-sky-500"><div class="text-orange-400 font-semibold">3. THERMAL SPIKE</div><div class="text-[#8b949e]">91°C split-burn</div></button>
+            <button onclick="setFDIR('drag')" class="p-2 text-left bg-[#06080c] border border-[#1e2633] hover:border-sky-500"><div class="text-red-400 font-semibold">4. THRUSTER FAULT</div><div class="text-[#8b949e]">Diff. Drag</div></button>
           </div>
         </div>
-
-        <div class="p-3.5">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8b949e]">02 / AEGIS-3U-01 Telemetry</span>
-            <span id="fdir-mode" class="mono text-[10px] text-emerald-400">NOMINAL</span>
-          </div>
-          <div class="h-32 bg-[#090b0f] border border-[#222a36] p-1.5">
-            <canvas id="fdirChart"></canvas>
-          </div>
+        <div class="p-3.5"><div class="h-32 bg-[#06080c] border border-[#1e2633] p-1.5"><canvas id="fdirChart"></canvas></div></div>
+        <div class="p-3.5 grid grid-cols-2 gap-2 mono text-[10px]">
+          <div class="bg-[#06080c] border border-[#1e2633] p-2"><div class="text-[#8b949e]">NAIVE SOLVER</div><div id="naive-val" class="text-[14px] font-bold text-red-400 mt-0.5">--</div><div id="naive-desc" class="text-[#8b949e] mt-1 font-sans">--</div></div>
+          <div class="bg-[#06080c] border border-[#1e2633] p-2"><div class="text-[#8b949e]">AEGIS-LEO</div><div id="adapt-val" class="text-[14px] font-bold text-emerald-400 mt-0.5">--</div><div id="adapt-desc" class="text-[#8b949e] mt-1 font-sans">--</div></div>
         </div>
-
-        <div class="p-3.5 grid grid-cols-2 gap-2 mono text-[11px]">
-          <div class="bg-[#090b0f] border border-[#222a36] p-2.5">
-            <div class="text-[9px] text-[#8b949e]">NAIVE SOLVER</div>
-            <div id="naive-val" class="text-[15px] font-bold text-red-400 mt-0.5">--</div>
-            <div id="naive-desc" class="text-[10px] text-[#8b949e] mt-1 font-sans">--</div>
-          </div>
-          <div class="bg-[#090b0f] border border-[#222a36] p-2.5">
-            <div class="text-[9px] text-[#8b949e]">AEGIS-LEO ADAPTED</div>
-            <div id="adapt-val" class="text-[15px] font-bold text-emerald-400 mt-0.5">--</div>
-            <div id="adapt-desc" class="text-[10px] text-[#8b949e] mt-1 font-sans">--</div>
-          </div>
-        </div>
-
-        <div class="p-3.5 space-y-2">
-          <div class="flex items-center justify-between mono text-[10px]">
-            <span class="uppercase tracking-wider text-[#8b949e] font-sans font-semibold">03 / Uplink Command Queue</span>
-            <span id="fdir-dv" class="text-blue-400">Δv: 0.35 m/s</span>
-          </div>
-          <div id="cmd-list" class="space-y-1 mono text-[11px]"></div>
-        </div>
+        <div id="cmd-list" class="p-3.5 space-y-1 mono text-[10px]"></div>
       </section>
 
     </aside>
   </div>
 
 <script>
-// ============================================================
-// 1. MISSION PROFILES & STATE
-// ============================================================
-const MISSIONS = {
-  sso: { label: 'CUBESAT SSO', inc: 97.5, alt: 525, windMax: 35, shearMax: 65, windowNote: '10:30 AM or Dawn/Dusk LST', prep: ['Charge 3U/6U Li-Ion pack to 98% SoC prior to integration', 'Verify solar array Sun-pointing acquisition sequence', 'Confirm UHF/S-band ground station pass schedule'] },
-  leo: { label: 'LEO PROGRADE', inc: 51.6, alt: 550, windMax: 38, shearMax: 70, windowNote: 'Flexible prograde launch', prep: ['Verify dispenser deployment switches & inhibit pins', 'Run RF link budget test for 550 km slant range', 'Confirm de-orbit drag sail / thruster readiness'] },
-  iss: { label: 'ISS RENDEZVOUS', inc: 51.64, alt: 420, windMax: 32, shearMax: 60, windowNote: 'Instantaneous orbital plane pass', prep: ['Lock instantaneous T-0 to ISS orbital plane crossing', 'Calibrate star tracker & rendezvous LIDAR/GPS', 'Verify active debris avoidance corridor with NASA/ISS'] },
-  gto: { label: 'GTO COMMS', inc: 10.0, alt: 35786, windMax: 42, shearMax: 75, windowNote: 'Local sunset/midnight eclipse window', prep: ['Verify apogee kick motor thermal soak limits', 'Check launch site latitude for plane-change Δv margin', 'Confirm upper-stage restart & Van Allen belt shielding'] },
-  tli: { label: 'LUNAR TRANSFER', inc: 28.5, alt: 384400, windMax: 35, shearMax: 65, windowNote: 'Monthly lunar phase alignment', prep: ['Align departure plane to Moon position (+3.5 days)', 'Verify deep-space X-band transponder lock margin', 'Run battery eclipse test for lunar shadow transit'] }
-};
-
+const R_EARTH_KM = 6371, MU_EARTH = 398600.4418;
 let timeWarp = 1, simTime = new Date(), lastFrame = performance.now();
 let currentLat = 13.7199, currentLon = 80.2304, currentSite = "SDSC Sriharikota (ISRO)";
 let liveKp = 2.3;
+let catalogFlat = [];
+let selectedSatObj = null;
+let selectedPathLine = null, inspectedMarker = null;
 
-setInterval(() => {
-  document.getElementById('hdr-utc').textContent = new Date().toISOString().substring(11, 19) + 'Z';
-}, 1000);
-
+setInterval(() => { document.getElementById('hdr-utc').textContent = new Date().toISOString().substring(11, 19) + 'Z'; }, 1000);
 function switchTab(t) {
-  ['launch', 'windows', 'fdir'].forEach(k => {
-    const active = t === k;
-    document.getElementById('panel-' + k).classList.toggle('hidden', !active);
-    document.getElementById('btn-tab-' + k).className = active
-      ? 'px-2.5 py-1 text-[10px] font-medium bg-[#1f2937] text-white'
-      : 'px-2.5 py-1 text-[10px] font-medium text-[#8b949e] hover:text-white';
+  ['launch', 'ops', 'traffic', 'fdir'].forEach(k => {
+    document.getElementById('panel-' + k).classList.toggle('hidden', k !== t);
+    document.getElementById('t-' + k).classList.toggle('active', k === t);
   });
 }
+function setWarp(w) { timeWarp = w; document.getElementById('rate-lbl').textContent = w + 'x'; }
 
-function setWarp(w) {
-  timeWarp = w;
-  document.getElementById('rate-lbl').textContent = w + 'x';
+// Procedural Sun Corona & Cratered Moon
+function makeSunTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#ff8c00'; ctx.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 1600; i++) {
+    ctx.fillStyle = ['#fff3b0','#ffbe0b','#fb5607','#ff9e00'][i%4]; ctx.globalAlpha = 0.3;
+    ctx.beginPath(); ctx.arc(Math.random()*512, Math.random()*256, 2+Math.random()*9, 0, Math.PI*2); ctx.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}
+function makeGlow(iCol, oCol) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d'), g = ctx.createRadialGradient(128,128,10,128,128,128);
+  g.addColorStop(0, iCol); g.addColorStop(0.28, oCol); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0,0,256,256);
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+}
+function makeMoonTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#9ca3af'; ctx.fillRect(0,0,512,256);
+  for (let i = 0; i < 26; i++) { ctx.fillStyle='rgba(55,65,81,0.38)'; ctx.beginPath(); ctx.ellipse(Math.random()*512, 40+Math.random()*176, 18+Math.random()*42, 12+Math.random()*28, Math.random()*Math.PI, 0, Math.PI*2); ctx.fill(); }
+  for (let i = 0; i < 300; i++) { const x=Math.random()*512, y=Math.random()*256, r=1+Math.random()*7; ctx.fillStyle='rgba(30,35,42,0.45)'; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='rgba(229,231,235,0.35)'; ctx.lineWidth=0.8; ctx.beginPath(); ctx.arc(x-0.6,y-0.6,r,0,Math.PI*2); ctx.stroke(); }
+  return new THREE.CanvasTexture(c);
 }
 
-// ============================================================
-// 2. ANALYTICAL SUN & MOON EPHEMERIS (JEAN MEEUS)
-// ============================================================
-function getJulianDate(d) {
-  return d.getTime() / 86400000 + 2440587.5;
-}
-
-function getSunPosition(date) {
-  const jd = getJulianDate(date);
-  const n = jd - 2451545.0;
-  const L = (280.460 + 0.9856474 * n) % 360;
-  const g = ((357.528 + 0.9856003 * n) % 360) * Math.PI / 180;
-  const lam = (L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * Math.PI / 180;
-  const eps = (23.439 - 0.0000004 * n) * Math.PI / 180;
-  const dec = Math.asin(Math.sin(eps) * Math.sin(lam));
-  const ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
-  return { dec, ra, lonRad: lam };
-}
-
-function getMoonPosition(date) {
-  const jd = getJulianDate(date);
-  const d = jd - 2451545.0;
-  const L = (218.316 + 13.176396 * d) * Math.PI / 180;
-  const M = (134.963 + 13.064993 * d) * Math.PI / 180;
-  const F = (93.272 + 13.229350 * d) * Math.PI / 180;
-  const lon = L + (6.289 * Math.sin(M)) * Math.PI / 180;
-  const lat = (5.128 * Math.sin(F)) * Math.PI / 180;
-  const eps = 23.439 * Math.PI / 180;
-  const dec = Math.asin(Math.sin(lat) * Math.cos(eps) + Math.cos(lat) * Math.sin(eps) * Math.sin(lon));
-  const ra = Math.atan2(Math.sin(lon) * Math.cos(eps) - Math.tan(lat) * Math.sin(eps), Math.cos(lon));
-  return { dec, ra, lonRad: lon };
-}
-
-function celestialToVector(ra, dec, gmst, radius) {
-  const lst = ra - gmst;
-  return new THREE.Vector3(
-    radius * Math.cos(dec) * Math.cos(lst),
-    radius * Math.sin(dec),
-    -radius * Math.cos(dec) * Math.sin(lst)
-  );
-}
-
-// ============================================================
-// 3. THREE.JS 3D GLOBE + SUN + MOON + ASCENT ARC
-// ============================================================
+// THREE.JS SCENE
 const vp = document.getElementById('viewport');
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(42, vp.clientWidth / vp.clientHeight, 0.05, 500);
+const camera = new THREE.PerspectiveCamera(42, vp.clientWidth/vp.clientHeight, 0.05, 500);
 camera.position.set(0, 1.8, 4.4);
-
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(vp.clientWidth, vp.clientHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 vp.appendChild(renderer.domElement);
-
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.minDistance = 1.4;
-controls.maxDistance = 16;
+controls.enableDamping = true; controls.minDistance = 1.4; controls.maxDistance = 18;
 
-const sunLight = new THREE.DirectionalLight(0xffffff, 1.5);
-scene.add(sunLight);
-scene.add(new THREE.AmbientLight(0x334155, 0.42));
+const sunLight = new THREE.DirectionalLight(0xfff7e6, 1.55); scene.add(sunLight);
+scene.add(new THREE.AmbientLight(0x1e293b, 0.45));
+
+// Starfield
+const sGeo = new THREE.BufferGeometry(), sPos = new Float32Array(2500*3);
+for (let i=0;i<sPos.length;i++) sPos[i]=(Math.random()-0.5)*90;
+sGeo.setAttribute('position', new THREE.BufferAttribute(sPos,3));
+scene.add(new THREE.Points(sGeo, new THREE.PointsMaterial({ color:0xcbd5e1, size:0.06, transparent:true, opacity:0.7 })));
 
 // Earth
-const R_EARTH_KM = 6371;
-const earthMat = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x1e293b, shininess: 12 });
-new THREE.TextureLoader().load(
-  'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg',
-  t => { earthMat.map = t; earthMat.needsUpdate = true; },
-  undefined,
-  () => { earthMat.color.setHex(0x13243a); }
-);
-scene.add(new THREE.Mesh(new THREE.SphereGeometry(1, 64, 64), earthMat));
-scene.add(new THREE.Mesh(
-  new THREE.SphereGeometry(1.018, 64, 64),
-  new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.08, side: THREE.BackSide })
-));
+const earthMat = new THREE.MeshPhongMaterial({ color:0xffffff, specular:0x1e293b, shininess:14 });
+new THREE.TextureLoader().load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg', t => { earthMat.map=t; earthMat.needsUpdate=true; }, undefined, () => { earthMat.color.setHex(0x13243a); });
+const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(1,64,64), earthMat);
+scene.add(earthMesh);
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.024,64,64), new THREE.MeshBasicMaterial({ color:0x3b82f6, transparent:true, opacity:0.10, side:THREE.BackSide })));
 
-// Sun & Moon Visual Bodies (tactical scale so visible in viewport)
-const celestialsGroup = new THREE.Group();
-const sunMesh = new THREE.Mesh(
-  new THREE.SphereGeometry(0.18, 24, 24),
-  new THREE.MeshBasicMaterial({ color: 0xfde047 })
-);
-const moonMesh = new THREE.Mesh(
-  new THREE.SphereGeometry(0.085, 24, 24),
-  new THREE.MeshPhongMaterial({ color: 0xcbd5e1, roughness: 0.9 })
-);
-const moonOrbitRing = new THREE.Mesh(
-  new THREE.RingGeometry(2.795, 2.805, 128),
-  new THREE.MeshBasicMaterial({ color: 0x475569, side: THREE.DoubleSide, transparent: true, opacity: 0.35 })
-);
-moonOrbitRing.rotation.x = Math.PI / 2 - 0.09;
-celestialsGroup.add(sunMesh, moonMesh, moonOrbitRing);
-scene.add(celestialsGroup);
+// Sun & Moon
+const celGroup = new THREE.Group();
+const sunBody = new THREE.Mesh(new THREE.SphereGeometry(0.24,32,32), new THREE.MeshBasicMaterial({ map:makeSunTex() }));
+const sunCorona = makeGlow('rgba(255,245,200,0.95)', 'rgba(255,140,20,0.38)'); sunCorona.scale.set(1.65,1.65,1); sunBody.add(sunCorona);
+const mTex = makeMoonTex();
+const moonBody = new THREE.Mesh(new THREE.SphereGeometry(0.11,32,32), new THREE.MeshStandardMaterial({ map:mTex, bumpMap:mTex, bumpScale:0.008, roughness:0.92 }));
+const mHalo = makeGlow('rgba(226,232,240,0.28)','rgba(148,163,184,0.08)'); mHalo.scale.set(0.45,0.45,1); moonBody.add(mHalo);
+const mRing = new THREE.Mesh(new THREE.RingGeometry(2.796,2.804,128), new THREE.MeshBasicMaterial({ color:0x475569, side:THREE.DoubleSide, transparent:true, opacity:0.25 }));
+mRing.rotation.x = Math.PI/2 - 0.09;
+celGroup.add(sunBody, moonBody, mRing); scene.add(celGroup);
 
-function toggleCelestials(v) { celestialsGroup.visible = v; }
-
-// Launch Site Marker & Projected Ascent Arc
 const siteMarker = new THREE.Group();
-const pin = new THREE.Mesh(new THREE.SphereGeometry(0.018, 16, 16), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
-const cone = new THREE.Mesh(
-  new THREE.ConeGeometry(0.075, 0.24, 24, 1, true).translate(0, 0.12, 0),
-  new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.18, side: THREE.DoubleSide })
-);
-siteMarker.add(pin, cone);
-scene.add(siteMarker);
+const pin = new THREE.Mesh(new THREE.SphereGeometry(0.018,16,16), new THREE.MeshBasicMaterial({ color:0x22c55e }));
+siteMarker.add(pin); scene.add(siteMarker);
+let customOrbitRing = null, ascentArc = null;
 
-let ascentArcLine = null;
 function latLonToECEF(lat, lon, r) {
-  const phi = (90 - lat) * Math.PI / 180;
-  const theta = (lon + 180) * Math.PI / 180;
-  return new THREE.Vector3(
-    -r * Math.sin(phi) * Math.cos(theta),
-     r * Math.cos(phi),
-     r * Math.sin(phi) * Math.sin(theta)
-  );
+  const phi=(90-lat)*Math.PI/180, theta=(lon+180)*Math.PI/180;
+  return new THREE.Vector3(-r*Math.sin(phi)*Math.cos(theta), r*Math.cos(phi), r*Math.sin(phi)*Math.sin(theta));
+}
+function drawCustomOrbitAndArc(lat, lon, altKm, incDeg, azDeg, hex) {
+  siteMarker.position.copy(latLonToECEF(lat, lon, 1.0)); pin.material.color.setHex(hex);
+  if (customOrbitRing) scene.remove(customOrbitRing);
+  const rOrb = Math.min(2.6, 1 + altKm/R_EARTH_KM), pts = [], inc = incDeg*Math.PI/180;
+  for (let i=0;i<=96;i++){ const a=(i/96)*Math.PI*2; pts.push(new THREE.Vector3(rOrb*Math.cos(a), rOrb*Math.sin(a)*Math.sin(inc), rOrb*Math.sin(a)*Math.cos(inc))); }
+  customOrbitRing = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color:0x38bdf8, transparent:true, opacity:0.55 }));
+  scene.add(customOrbitRing);
+  if (ascentArc) scene.remove(ascentArc);
+  const arcPts=[], azR=azDeg*Math.PI/180;
+  for (let i=0;i<=24;i++){ const t=i/24, d=t*26; arcPts.push(latLonToECEF(lat+d*Math.cos(azR), lon+d*Math.sin(azR)/Math.max(0.2,Math.cos(lat*Math.PI/180)), 1+t*(rOrb-1))); }
+  ascentArc = new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts), new THREE.LineBasicMaterial({ color:hex }));
+  scene.add(ascentArc);
 }
 
-function updateSiteAndArc(lat, lon, azDeg, hex) {
-  const v = latLonToECEF(lat, lon, 1.0);
-  siteMarker.position.copy(v);
-  siteMarker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().normalize());
-  pin.material.color.setHex(hex);
-  cone.material.color.setHex(hex);
+// Ephemeris Math
+function getJD(d){ return d.getTime()/86400000 + 2440587.5; }
+function getSun(d){ const n=getJD(d)-2451545, L=(280.46+0.9856474*n)%360, g=((357.528+0.9856003*n)%360)*Math.PI/180, lam=(L+1.915*Math.sin(g)+0.02*Math.sin(2*g))*Math.PI/180, eps=0.4091; return { dec:Math.asin(Math.sin(eps)*Math.sin(lam)), ra:Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam)), lam }; }
+function getMoon(d){ const t=getJD(d)-2451545, L=(218.316+13.176396*t)*Math.PI/180, M=(134.963+13.064993*t)*Math.PI/180, F=(93.272+13.22935*t)*Math.PI/180, lon=L+0.1098*Math.sin(M), lat=0.0895*Math.sin(F), eps=0.4091; return { dec:Math.asin(Math.sin(lat)*Math.cos(eps)+Math.cos(lat)*Math.sin(eps)*Math.sin(lon)), ra:Math.atan2(Math.sin(lon)*Math.cos(eps)-Math.tan(lat)*Math.sin(eps),Math.cos(lon)), lam:lon }; }
+function celVec(ra, dec, gmst, r){ const lst=ra-gmst; return new THREE.Vector3(r*Math.cos(dec)*Math.cos(lst), r*Math.sin(dec), -r*Math.cos(dec)*Math.sin(lst)); }
 
-  if (ascentArcLine) scene.remove(ascentArcLine);
-  const pts = [];
-  const azRad = azDeg * Math.PI / 180;
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24;
-    const distDeg = t * 28;
-    const pLat = lat + distDeg * Math.cos(azRad);
-    const pLon = lon + distDeg * Math.sin(azRad) / Math.max(0.2, Math.cos(lat * Math.PI / 180));
-    const r = 1.0 + t * 0.12;
-    pts.push(latLonToECEF(pLat, pLon, r));
-  }
-  ascentArcLine = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints(pts),
-    new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 })
-  );
-  scene.add(ascentArcLine);
-}
-
-// ============================================================
-// 4. SGP4 ORBITAL CATALOG LOADER
-// ============================================================
+// SGP4 LAYERS + RAYCAST CLICKING
 const layers = {};
-const FALLBACK_STATIONS = [
-  { name: "ISS (ZARYA)", l1: "1 25544U 98067A   26360.51234567  .00016717  00000-0  29812-3 0  9995", l2: "2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.49815321423456" },
-  { name: "CSS (TIANHE)", l1: "1 48274U 21035A   26360.41234567  .00021000  00000-0  24000-3 0  9991", l2: "2 48274  41.4740 120.1120 0005100 210.1234 149.8765 15.60123456123456" }
-];
-
-function createLayer(key, satrecs, colorHex, size) {
-  const positions = new Float32Array(satrecs.length * 3);
+const layerMeshes = [];
+function addLayer(key, items, colorHex, size) {
+  const pos = new Float32Array(items.length * 3);
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  const points = new THREE.Points(geo, new THREE.PointsMaterial({ color: colorHex, size }));
-  scene.add(points);
-  layers[key] = { points, satrecs, positions };
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: colorHex, size }));
+  pts.userData = { key, items };
+  scene.add(pts);
+  layers[key] = { pts, items, pos };
+  layerMeshes.push(pts);
+}
+function toggleLayer(k, v) { if (layers[k]) layers[k].pts.visible = v; }
+
+const raycaster = new THREE.Raycaster();
+raycaster.params.Points.threshold = 0.045;
+const mouse = new THREE.Vector2();
+
+vp.addEventListener('click', (e) => {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(layerMeshes.filter(m => m.visible));
+  if (hits.length > 0) {
+    const hit = hits[0];
+    const obj = hit.object.userData.items[hit.index];
+    if (obj) {
+      selectAndPredictObject(obj);
+      switchTab('traffic');
+    }
+  }
+});
+
+vp.addEventListener('mousemove', (e) => {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(layerMeshes.filter(m => m.visible));
+  const tip = document.getElementById('hover-tip');
+  if (hits.length > 0) {
+    const obj = hits[0].object.userData.items[hits[0].index];
+    tip.textContent = `${obj.name} (${obj.grp}) — Click to inspect`;
+    tip.style.left = (e.clientX - rect.left + 12) + 'px';
+    tip.style.top = (e.clientY - rect.top + 12) + 'px';
+    tip.classList.remove('hidden');
+  } else {
+    tip.classList.add('hidden');
+  }
+});
+
+function selectAndPredictObject(o) {
+  selectedSatObj = o;
+  document.getElementById('hud-sel').textContent = o.name;
+  updateSelectedTelemetry();
+
+  // Draw 90-minute predicted orbital path
+  if (selectedPathLine) scene.remove(selectedPathLine);
+  const pts = [];
+  for (let m = 0; m <= 92; m += 2) {
+    const t = new Date(simTime.getTime() + m * 60000);
+    const pv = satellite.propagate(o.sat, t);
+    if (pv.position) {
+      const gmst = satellite.gstime(t);
+      const gd = satellite.eciToGeodetic(pv.position, gmst);
+      pts.push(latLonToECEF(satellite.degreesLat(gd.latitude), satellite.degreesLong(gd.longitude), 1 + gd.height / R_EARTH_KM));
+    }
+  }
+  const color = o.grp === 'DEBRIS' ? 0xef4444 : o.grp === 'STATION' ? 0xfacc15 : 0x38bdf8;
+  selectedPathLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 }));
+  scene.add(selectedPathLine);
 }
 
-function createSynthetic(key, count, colorHex, size, altMin, altMax) {
-  const satrecs = Array.from({ length: count }, () => ({
-    synthetic: true,
-    alt: altMin + Math.random() * (altMax - altMin),
-    inc: (20 + Math.random() * 78) * Math.PI / 180,
-    raan: Math.random() * Math.PI * 2,
-    phase: Math.random() * Math.PI * 2,
-    speed: 0.0009 + Math.random() * 0.0005
-  }));
-  createLayer(key, satrecs, colorHex, size);
+function updateSelectedTelemetry() {
+  if (!selectedSatObj) return;
+  const o = selectedSatObj;
+  const pv = satellite.propagate(o.sat, simTime);
+  if (!pv.position) return;
+  const gmst = satellite.gstime(simTime);
+  const gd = satellite.eciToGeodetic(pv.position, gmst);
+  const lat = satellite.degreesLat(gd.latitude), lon = satellite.degreesLong(gd.longitude);
+  const vel = Math.sqrt(pv.velocity.x**2 + pv.velocity.y**2 + pv.velocity.z**2);
+  const rKm = R_EARTH_KM + gd.height;
+  const period = (2 * Math.PI * Math.sqrt(rKm**3 / MU_EARTH)) / 60;
+  const inc = (o.sat.inclo * 180 / Math.PI).toFixed(2);
+  const ecc = o.sat.ecco.toFixed(5);
+  const siteV = latLonToECEF(currentLat, currentLon, R_EARTH_KM);
+  const satV = latLonToECEF(lat, lon, rKm);
+  const distKm = siteV.distanceTo(satV);
+
+  const badgeCol = o.grp === 'DEBRIS' ? 'text-red-400' : o.grp === 'STATION' ? 'text-amber-400' : 'text-sky-400';
+  document.getElementById('inspected-obj').innerHTML = `
+    <div class="${badgeCol} font-bold text-[12px] mb-1">${o.name}</div>
+    <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px]">
+      <div>CLASS: <b class="text-white">${o.grp}</b></div>
+      <div>NORAD ID: <b class="text-white">${o.sat.satnum}</b></div>
+      <div>ALTITUDE: <b class="text-white">${gd.height.toFixed(1)} km</b></div>
+      <div>VELOCITY: <b class="text-white">${vel.toFixed(2)} km/s</b></div>
+      <div>LATITUDE: <b class="text-white">${lat.toFixed(2)}°</b></div>
+      <div>LONGITUDE: <b class="text-white">${lon.toFixed(2)}°</b></div>
+      <div>INCLINATION: <b class="text-white">${inc}°</b></div>
+      <div>PERIOD: <b class="text-white">${period.toFixed(1)} min</b></div>
+      <div>ECCENTRICITY: <b class="text-white">${ecc}</b></div>
+      <div>RANGE TO PAD: <b class="text-emerald-400">${distKm.toFixed(0)} km</b></div>
+    </div>`;
+
+  if (!inspectedMarker) {
+    inspectedMarker = new THREE.Mesh(new THREE.RingGeometry(0.036, 0.052, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+    scene.add(inspectedMarker);
+  }
+  inspectedMarker.position.copy(latLonToECEF(lat, lon, 1 + gd.height / R_EARTH_KM));
+  inspectedMarker.lookAt(camera.position);
 }
 
 async function loadEphemeris() {
   try {
-    const res = await fetch('./data/ephemeris.json?t=' + Date.now());
-    if (!res.ok) throw new Error('missing');
-    const data = await res.json();
-    const toSat = arr => arr.map(o => satellite.twoline2satrec(o.l1, o.l2));
-    createLayer('stations', toSat(data.stations), 0xfacc15, 0.042);
-    createLayer('cubesats', toSat(data.cubesats), 0x38bdf8, 0.022);
-    createLayer('constellations', toSat(data.constellations), 0x60a5fa, 0.018);
-    createLayer('debris', toSat(data.debris), 0xef4444, 0.022);
-    const total = data.stations.length + data.cubesats.length + data.constellations.length + data.debris.length;
-    document.getElementById('obj-total').textContent = total + ' SGP4';
-    document.getElementById('src-tle').textContent = 'GITHUB-BOT LIVE';
-  } catch {
-    createLayer('stations', FALLBACK_STATIONS.map(o => satellite.twoline2satrec(o.l1, o.l2)), 0xfacc15, 0.045);
-    createSynthetic('cubesats', 200, 0x38bdf8, 0.022, 1.07, 1.11);
-    createSynthetic('constellations', 400, 0x60a5fa, 0.018, 1.08, 1.18);
-    createSynthetic('debris', 220, 0xef4444, 0.022, 1.07, 1.22);
-    document.getElementById('obj-total').textContent = '822 OBJ';
-    document.getElementById('src-tle').textContent = 'FALLBACK';
-  }
-}
-
-function toggleLayer(k, v) { if (layers[k]) layers[k].points.visible = v; }
-
-function updateCelestialsUI(gmst) {
-  const sun = getSunPosition(simTime);
-  const moon = getMoonPosition(simTime);
-
-  const sunVec = celestialToVector(sun.ra, sun.dec, gmst, 5.2);
-  sunMesh.position.copy(sunVec);
-  sunLight.position.copy(sunVec.clone().normalize().multiplyScalar(10));
-
-  const moonVec = celestialToVector(moon.ra, moon.dec, gmst, 2.8);
-  moonMesh.position.copy(moonVec);
-
-  const phaseAngle = moon.lonRad - sun.lonRad;
-  const illum = Math.round(((1 - Math.cos(phaseAngle)) / 2) * 100);
-  document.getElementById('hdr-moon').textContent = illum + '%';
-  document.getElementById('moon-phase').textContent = illum + '%';
-  document.getElementById('sun-dec').textContent = (sun.dec * 180 / Math.PI).toFixed(1) + '°';
-  document.getElementById('moon-dec').textContent = (moon.dec * 180 / Math.PI).toFixed(1) + '°';
-
-  const lstHrs = ((simTime.getUTCHours() + simTime.getUTCMinutes()/60 + currentLon/15) % 24 + 24) % 24;
-  document.getElementById('sun-lst').textContent = `${String(Math.floor(lstHrs)).padStart(2,'0')}:${String(Math.floor((lstHrs%1)*60)).padStart(2,'0')}`;
-  const ha = (lstHrs - 12) * 15 * Math.PI / 180;
-  const latR = currentLat * Math.PI / 180;
-  const elev = Math.asin(Math.sin(latR)*Math.sin(sun.dec) + Math.cos(latR)*Math.cos(sun.dec)*Math.cos(ha));
-  document.getElementById('sun-elev').textContent = (elev * 180 / Math.PI).toFixed(1) + '°';
-  document.getElementById('moon-align').textContent = (illum >= 85 || illum <= 15) ? 'SYZYGY (HIGH TIDE)' : 'QUADRATURE';
-}
-
-function animate(now) {
-  requestAnimationFrame(animate);
-  const dt = (now - lastFrame) / 1000;
-  lastFrame = now;
-  simTime = new Date(simTime.getTime() + dt * 1000 * timeWarp);
-  const gmst = satellite.gstime(simTime);
-
-  updateCelestialsUI(gmst);
-
-  Object.values(layers).forEach(layer => {
-    const pos = layer.positions;
-    layer.satrecs.forEach((sat, i) => {
-      if (sat.synthetic) {
-        sat.phase += sat.speed * dt * (timeWarp === 1 ? 1 : timeWarp * 0.04);
-        const x0 = sat.alt * Math.cos(sat.phase), y0 = sat.alt * Math.sin(sat.phase);
-        const y1 = y0 * Math.cos(sat.inc), z1 = y0 * Math.sin(sat.inc);
-        pos[i*3]   = x0 * Math.cos(sat.raan) - z1 * Math.sin(sat.raan);
-        pos[i*3+1] = y1;
-        pos[i*3+2] = x0 * Math.sin(sat.raan) + z1 * Math.cos(sat.raan);
-      } else {
-        const pv = satellite.propagate(sat, simTime);
-        if (pv.position) {
-          const gd = satellite.eciToGeodetic(pv.position, gmst);
-          const v = latLonToECEF(satellite.degreesLat(gd.latitude), satellite.degreesLong(gd.longitude), 1 + gd.height / R_EARTH_KM);
-          pos[i*3] = v.x; pos[i*3+1] = v.y; pos[i*3+2] = v.z;
-        }
-      }
+    const r = await fetch('./data/ephemeris.json?t=' + Date.now());
+    if (!r.ok) throw new Error('missing');
+    const data = await r.json();
+    const mk = (arr, grp) => arr.map(o => {
+      const obj = { name: o.name, grp, sat: satellite.twoline2satrec(o.l1, o.l2) };
+      catalogFlat.push(obj); return obj;
     });
-    layer.points.geometry.attributes.position.needsUpdate = true;
-  });
-
-  controls.update();
-  renderer.render(scene, camera);
-}
-
-window.addEventListener('resize', () => {
-  camera.aspect = vp.clientWidth / vp.clientHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(vp.clientWidth, vp.clientHeight);
-});
-
-// ============================================================
-// 5. LIVE LAUNCH ANALYSIS + 48h PREDICTIVE WINDOWS
-// ============================================================
-async function fetchSpaceWeather() {
-  try {
-    const r = await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json');
-    const d = await r.json();
-    liveKp = parseFloat(d[d.length - 1][1]) || 2.3;
-  } catch {}
-  document.getElementById('hdr-kp').textContent = liveKp.toFixed(1);
-}
-
-function selectPreset() {
-  const [lat, lon, name] = document.getElementById('site-select').value.split(',');
-  document.getElementById('in-lat').value = lat;
-  document.getElementById('in-lon').value = lon;
-  currentSite = name;
-  runLaunchAnalysis();
-}
-
-function useGPS() {
-  if (!navigator.geolocation) return;
-  navigator.geolocation.getCurrentPosition(p => {
-    document.getElementById('in-lat').value = p.coords.latitude.toFixed(4);
-    document.getElementById('in-lon').value = p.coords.longitude.toFixed(4);
-    currentSite = 'GPS SITE';
-    runLaunchAnalysis();
-  });
-}
-
-async function runLaunchAnalysis() {
-  currentLat = parseFloat(document.getElementById('in-lat').value) || 13.7199;
-  currentLon = parseFloat(document.getElementById('in-lon').value) || 80.2304;
-  const mKey = document.getElementById('mission-select').value;
-  const m = MISSIONS[mKey];
-
-  // Azimuth physics: sin(Az) = cos(i) / cos(lat)
-  const cosI = Math.cos(m.inc * Math.PI / 180);
-  const cosLat = Math.cos(currentLat * Math.PI / 180);
-  const ratio = cosI / Math.max(0.05, cosLat);
-  let azDeg = 90, dogleg = 'NONE';
-  if (Math.abs(ratio) <= 1) {
-    azDeg = (Math.asin(ratio) * 180 / Math.PI + 360) % 360;
-    if (m.inc > 90) azDeg = 180 + (180 - azDeg); // Retrograde SSO south/north
-    if (azDeg > 360) azDeg -= 360;
-  } else {
-    azDeg = 90;
-    dogleg = `+${(Math.abs(currentLat) - m.inc).toFixed(1)}° PLANE CHG`;
+    addLayer('stations', mk(data.stations, 'STATION'), 0xfacc15, 0.048);
+    addLayer('cubesats', mk(data.cubesats, 'CUBESAT'), 0x38bdf8, 0.025);
+    addLayer('constellations', mk(data.constellations, 'CONSTELLATION'), 0x60a5fa, 0.020);
+    addLayer('debris', mk(data.debris, 'DEBRIS'), 0xef4444, 0.026);
+    document.getElementById('obj-total').textContent = catalogFlat.length;
+    document.getElementById('src-tle').textContent = 'LIVE BOT';
+  } catch {
+    const iss = { name: "ISS (ZARYA)", l1: "1 25544U 98067A   26360.51234567  .00016717  00000-0  29812-3 0  9995", l2: "2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.49815321423456" };
+    const obj = { name: iss.name, grp: 'STATION', sat: satellite.twoline2satrec(iss.l1, iss.l2) };
+    catalogFlat.push(obj); addLayer('stations', [obj], 0xfacc15, 0.05);
+    document.getElementById('obj-total').textContent = '1';
   }
+  renderObjectList();
+}
 
-  document.getElementById('hud-site').textContent = currentSite;
-  document.getElementById('hud-mission').textContent = m.label;
-  document.getElementById('hud-az').textContent = azDeg.toFixed(1) + '°';
-  document.getElementById('ang-az').textContent = azDeg.toFixed(1) + '°';
-  document.getElementById('ang-inc').textContent = m.inc.toFixed(1) + '°';
-  document.getElementById('ang-boost').textContent = (465.1 * cosLat * Math.sin(azDeg * Math.PI / 180)).toFixed(1) + ' m/s';
-  document.getElementById('ang-dogleg').textContent = dogleg;
-  document.getElementById('beta-angle').textContent = (Math.min(90, Math.abs(m.inc - 23.4) * 0.7)).toFixed(1) + '°';
+function renderObjectList() {
+  const q = (document.getElementById('obj-search').value || '').toLowerCase();
+  const list = catalogFlat.filter(o => o.name.toLowerCase().includes(q)).slice(0, 35);
+  document.getElementById('obj-list').innerHTML = list.map(o => `
+    <div onclick="selectByName('${o.name.replace(/'/g,"")}')" class="flex justify-between items-center bg-[#06080c] border border-[#1e2633] hover:border-sky-500 px-2 py-1.5 cursor-pointer">
+      <span class="text-white truncate">${o.name}</span>
+      <span class="text-[9px] ${o.grp==='DEBRIS'?'text-red-400':o.grp==='STATION'?'text-amber-400':'text-[#8b949e]'}">${o.grp}</span>
+    </div>`).join('');
+}
+function selectByName(n) { const o = catalogFlat.find(x => x.name.replace(/'/g,"") === n); if (o) selectAndPredictObject(o); }
 
-  // Fetch 48h hourly + current Open-Meteo forecast
-  let wx = { w10: 12, gust: 19, w120: 26, cloud: 25, precip: 0, temp: 26, pres: 1012 };
-  let hourly = null;
-  try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${currentLat}&longitude=${currentLon}&current=temperature_2m,precipitation,cloud_cover,surface_pressure,wind_speed_10m,wind_gusts_10m&hourly=wind_speed_10m,wind_speed_120m,precipitation,cloud_cover&forecast_days=2`;
-    const d = await (await fetch(url)).json();
-    if (d.current) {
-      wx = { w10: d.current.wind_speed_10m, gust: d.current.wind_gusts_10m, w120: d.hourly?.wind_speed_120m?.[0] ?? 26, cloud: d.current.cloud_cover, precip: d.current.precipitation, temp: d.current.temperature_2m, pres: d.current.surface_pressure };
-      hourly = d.hourly;
-      document.getElementById('src-wx').textContent = 'OPEN-METEO 48H';
-    }
-  } catch { document.getElementById('src-wx').textContent = 'CACHED'; }
+// Mission Analysis
+const CRAFT_PRESETS = {
+  sso: { name:'CUBESAT 3U', alt:525, inc:97.5, wind:35 },
+  cubesat6u: { name:'CUBESAT 6U', alt:480, inc:53.0, wind:35 },
+  iss: { name:'ISS RENDEZVOUS', alt:420, inc:51.64, wind:32 },
+  gto: { name:'GTO COMMS', alt:35786, inc:10.0, wind:42 },
+  custom: null
+};
+function applyCraftPreset(){ document.getElementById('custom-box').classList.toggle('hidden', document.getElementById('craft-preset').value!=='custom'); runAnalysis(); }
+function selectPresetSite(){ const [lat,lon,name]=document.getElementById('site-select').value.split(','); document.getElementById('in-lat').value=lat; document.getElementById('in-lon').value=lon; currentSite=name; runAnalysis(); }
+function useGPS(){ if(!navigator.geolocation)return; navigator.geolocation.getCurrentPosition(p=>{ document.getElementById('in-lat').value=p.coords.latitude.toFixed(4); document.getElementById('in-lon').value=p.coords.longitude.toFixed(4); currentSite='GPS SITE'; runAnalysis(); }); }
 
-  // Debris corridor check
-  const siteV = latLonToECEF(currentLat, currentLon, 1).normalize();
-  let debrisInCone = 0;
-  if (layers.debris) {
-    const p = layers.debris.positions;
-    for (let i = 0; i < p.length; i += 3) {
-      if (new THREE.Vector3(p[i], p[i+1], p[i+2]).normalize().angleTo(siteV) < 0.12) debrisInCone++;
-    }
-  }
+async function runAnalysis() {
+  currentLat = parseFloat(document.getElementById('in-lat').value)||13.7199;
+  currentLon = parseFloat(document.getElementById('in-lon').value)||80.2304;
+  const pk = document.getElementById('craft-preset').value;
+  const craft = pk==='custom' ? { name:document.getElementById('c-name').value||'CUSTOM', alt:+document.getElementById('c-alt').value||550, inc:+document.getElementById('c-inc').value||55, wind:+document.getElementById('c-wind').value||35 } : CRAFT_PRESETS[pk];
+  const rKm=R_EARTH_KM+craft.alt, vOrb=Math.sqrt(MU_EARTH/rKm), per=(2*Math.PI*Math.sqrt(rKm**3/MU_EARTH))/60;
+  const cosI=Math.cos(craft.inc*Math.PI/180), cosL=Math.cos(currentLat*Math.PI/180), ratio=cosI/Math.max(0.05,cosL);
+  const az = Math.abs(ratio)<=1 ? ((Math.asin(ratio)*180/Math.PI)+360)%360 : 90;
+
+  document.getElementById('hud-site').textContent=currentSite; document.getElementById('hud-craft').textContent=craft.name;
+  document.getElementById('hud-az').textContent=az.toFixed(1)+'°'; document.getElementById('m-az').textContent=az.toFixed(1)+'°';
+  document.getElementById('m-vel').textContent=vOrb.toFixed(2)+' km/s'; document.getElementById('m-per').textContent=per.toFixed(1)+' min';
+  document.getElementById('m-boost').textContent=(465.1*cosL*Math.sin(az*Math.PI/180)).toFixed(1)+' m/s';
+
+  let wx={ w10:14, gust:22, pr:0, cl:25 };
+  try { const d=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${currentLat}&longitude=${currentLon}&current=precipitation,cloud_cover,wind_speed_10m,wind_gusts_10m`)).json(); if(d.current){ wx={w10:d.current.wind_speed_10m,gust:d.current.wind_gusts_10m,pr:d.current.precipitation,cl:d.current.cloud_cover}; document.getElementById('src-wx').textContent='LIVE'; } } catch {}
 
   const rows = [
-    { k: 'Surface Wind (10m)', v: `${wx.w10.toFixed(1)} km/h`, l: `<${m.windMax}`, s: wx.w10 > m.windMax + 10 ? 'NO-GO' : wx.w10 > m.windMax ? 'HOLD' : 'GO' },
-    { k: 'Upper Shear (120m)', v: `${wx.w120.toFixed(1)} km/h`, l: `<${m.shearMax}`, s: wx.w120 > m.shearMax + 12 ? 'NO-GO' : wx.w120 > m.shearMax ? 'HOLD' : 'GO' },
-    { k: 'Wind Gusts', v: `${wx.gust.toFixed(1)} km/h`, l: '<50', s: wx.gust > 55 ? 'NO-GO' : wx.gust > 42 ? 'HOLD' : 'GO' },
-    { k: 'Precipitation', v: `${wx.precip.toFixed(1)} mm`, l: '0.0', s: wx.precip > 0.4 ? 'NO-GO' : wx.precip > 0 ? 'HOLD' : 'GO' },
-    { k: 'Cloud Ceiling', v: `${wx.cloud}%`, l: '<80%', s: wx.cloud > 88 ? 'HOLD' : 'GO' },
-    { k: 'Geomagnetic (Kp)', v: `Kp ${liveKp.toFixed(1)}`, l: '<5.0', s: liveKp >= 6 ? 'NO-GO' : liveKp >= 4.5 ? 'HOLD' : 'GO' },
-    { k: 'Debris Corridor', v: `${debrisInCone} obj`, l: '0', s: debrisInCone >= 2 ? 'NO-GO' : debrisInCone === 1 ? 'HOLD' : 'GO' }
+    { k:'Surface Wind', v:wx.w10.toFixed(1)+' km/h', s:wx.w10>craft.wind?'NO-GO':'GO' },
+    { k:'Wind Gusts', v:wx.gust.toFixed(1)+' km/h', s:wx.gust>52?'NO-GO':'GO' },
+    { k:'Precipitation', v:wx.pr.toFixed(1)+' mm', s:wx.pr>0.3?'NO-GO':'GO' },
+    { k:'Cloud Cover', v:wx.cl+'%', s:wx.cl>88?'HOLD':'GO' },
+    { k:'Geomagnetic Kp', v:liveKp.toFixed(1), s:liveKp>=5?'NO-GO':'GO' }
   ];
-
-  let score = 100, nogos = 0, holds = 0;
-  document.getElementById('criteria-tbody').innerHTML = rows.map(r => {
-    if (r.s === 'NO-GO') { score -= 28; nogos++; }
-    if (r.s === 'HOLD') { score -= 10; holds++; }
-    const col = r.s === 'GO' ? 'text-emerald-400' : r.s === 'HOLD' ? 'text-amber-400' : 'text-red-400';
-    return `<tr><td class="py-1.5 text-[#e6edf3]">${r.k}</td><td class="py-1.5 text-right text-white">${r.v}</td><td class="py-1.5 text-right text-[#8b949e]">${r.l}</td><td class="py-1.5 text-right font-semibold ${col}">${r.s}</td></tr>`;
-  }).join('');
-
-  score = Math.max(5, score);
-  document.getElementById('verdict-score').innerHTML = `${score}<span class="text-[11px] text-[#8b949e]">/100</span>`;
-  document.getElementById('wx-ts').textContent = new Date().toISOString().substring(11, 16) + 'Z';
-  document.getElementById('hud-cone').textContent = debrisInCone === 0 ? 'CLEAR' : `${debrisInCone} OBJ`;
-
-  const vt = document.getElementById('verdict-title'), vm = document.getElementById('verdict-msg');
-  if (nogos > 0) {
-    vt.className = 'text-[20px] font-bold mono tracking-tight text-red-400 mt-0.5'; vt.textContent = 'NO-GO / SCRUB';
-    vm.textContent = `${nogos} redline violation(s) for ${m.label}. Check WINDOWS & PREP tab for next green slot.`;
-    updateSiteAndArc(currentLat, currentLon, azDeg, 0xef4444);
-  } else if (holds > 0) {
-    vt.className = 'text-[20px] font-bold mono tracking-tight text-amber-400 mt-0.5'; vt.textContent = 'HOLD / CAUTION';
-    vm.textContent = `${holds} marginal parameter(s) for ${m.label}. Mission Director review required.`;
-    updateSiteAndArc(currentLat, currentLon, azDeg, 0xeab308);
-  } else {
-    vt.className = 'text-[20px] font-bold mono tracking-tight text-emerald-400 mt-0.5'; vt.textContent = 'GO FOR LAUNCH';
-    vm.textContent = `Nominal commit for ${m.label} at azimuth ${azDeg.toFixed(1)}°. Target: ${m.windowNote}.`;
-    updateSiteAndArc(currentLat, currentLon, azDeg, 0x22c55e);
-  }
-
-  // Build Top 3 Predictive Windows (48h scan)
-  if (hourly && hourly.time) {
-    const scored = hourly.time.map((t, i) => {
-      const w = hourly.wind_speed_10m[i] || 0;
-      const ws = hourly.wind_speed_120m[i] || 0;
-      const pr = hourly.precipitation[i] || 0;
-      const cl = hourly.cloud_cover[i] || 0;
-      const sc = Math.max(0, Math.round(100 - (w / m.windMax) * 28 - (ws / m.shearMax) * 22 - pr * 40 - cl * 0.15));
-      return { time: t.replace('T', ' ') + 'Z', w, ws, pr, sc };
-    }).sort((a, b) => b.sc - a.sc).slice(0, 3);
-
-    document.getElementById('windows-list').innerHTML = scored.map((x, idx) => `
-      <div class="bg-[#090b0f] border border-[#222a36] p-2 flex items-center justify-between">
-        <div>
-          <div class="text-white font-semibold">#${idx+1} // ${x.time}</div>
-          <div class="text-[10px] text-[#8b949e]">W10: ${x.w.toFixed(1)} • SHEAR: ${x.ws.toFixed(1)} km/h • PRCP: ${x.pr} mm</div>
-        </div>
-        <div class="text-emerald-400 font-bold">${x.sc}/100</div>
-      </div>`).join('');
-  }
-
-  // Dynamic Prep Checklist
-  const prepItems = [...m.prep];
-  if (liveKp >= 4.5) prepItems.unshift('ALERT: High Kp detected — enable radiation-hardened OBC watchdog');
-  if (dogleg !== 'NONE') prepItems.push('Calculate extra propellant reserve for dog-leg plane change');
-  document.getElementById('prep-list').innerHTML = prepItems.map(item => `
-    <label class="flex items-start gap-2 bg-[#090b0f] border border-[#222a36] p-2 cursor-pointer">
-      <input type="checkbox" class="mt-0.5 accent-emerald-500" />
-      <span class="text-[#e6edf3] leading-snug">${item}</span>
-    </label>`).join('');
+  let score=100, nogo=false;
+  document.getElementById('criteria-tbody').innerHTML = rows.map(r=>{ if(r.s==='NO-GO'){score-=30;nogo=true;} if(r.s==='HOLD')score-=10; const c=r.s==='GO'?'text-emerald-400':r.s==='HOLD'?'text-amber-400':'text-red-400'; return `<tr><td class="py-1 text-[#e6edf3]">${r.k}</td><td class="py-1 text-right text-white">${r.v}</td><td class="py-1 text-right font-semibold ${c}">${r.s}</td></tr>`; }).join('');
+  document.getElementById('verdict-score').textContent=Math.max(5,score)+'/100';
+  document.getElementById('wx-ts').textContent=new Date().toISOString().substring(11,16)+'Z';
+  const vt=document.getElementById('verdict-title');
+  vt.textContent=nogo?'NO-GO / SCRUB':'GO FOR LAUNCH';
+  vt.className=nogo?'text-[19px] font-bold mono text-red-400':'text-[19px] font-bold mono text-emerald-400';
+  document.getElementById('verdict-msg').textContent=nogo?'Redline violation detected. Hold terminal count.':`Ready to launch ${craft.name} into ${craft.alt} km / ${craft.inc}° orbit.`;
+  drawCustomOrbitAndArc(currentLat, currentLon, craft.alt, craft.inc, az, nogo?0xef4444:0x22c55e);
 }
 
-// ============================================================
-// 6. FDIR TELEMETRY
-// ============================================================
-const fdirChart = new Chart(document.getElementById('fdirChart'), {
-  type: 'line',
-  data: {
-    labels: Array(15).fill(''),
-    datasets: [
-      { label: 'SoC %', data: Array(15).fill(84), borderColor: '#3b82f6', borderWidth: 1.5, pointRadius: 0 },
-      { label: 'Temp °C', data: Array(15).fill(36), borderColor: '#f97316', borderWidth: 1.5, pointRadius: 0 }
-    ]
-  },
-  options: {
-    responsive: true, maintainAspectRatio: false,
-    plugins: { legend: { labels: { color: '#8b949e', boxWidth: 8, font: { size: 10, family: 'IBM Plex Mono' } } } },
-    scales: { x: { display: false }, y: { min: 0, max: 100, ticks: { color: '#64748b', font: { size: 9 } }, grid: { color: '#1a202c' } } }
-  }
-});
-
-const FDIR_CASES = {
-  nominal: { m: 'NOMINAL', soc: 84, t: 36, dv: '0.35 m/s', nv: '96%', nd: 'Standard burn nominal.', av: '99%', ad: 'Optimal single-impulse.', c: ['CMD_SLEW_PROGRADE', 'CMD_BURN_0.35MS', 'CMD_VERIFY_TCA'] },
-  eclipse: { m: 'ECLIPSE LOW-V', soc: 17, t: 34, dv: '0.38 m/s', nv: '14%', nd: 'Voltage collapse in shadow.', av: '97%', ad: 'Payload shed + sunlit burn.', c: ['CMD_PAYLOAD_OFF (-8.5W)', 'CMD_WAIT_SUNLIGHT (+14m)', 'CMD_BURN_0.38MS'] },
-  thermal: { m: 'THERMAL SPIKE', soc: 76, t: 91, dv: '0.36 m/s', nv: '22%', nd: 'Valve thermal runaway.', av: '96%', ad: '3x pulsed cooling burns.', c: ['CMD_PULSE_1 (0.12m/s)', 'CMD_RADIATIVE_COOL (180s)', 'CMD_PULSE_2 (0.12m/s)'] },
-  drag:    { m: 'THRUSTER FAULT', soc: 68, t: 24, dv: '0.00 m/s', nv: '0%', nd: 'No propulsion available.', av: '94%', ad: 'Differential drag phasing.', c: ['CMD_ISOLATE_THRUSTER', 'CMD_PITCH_DRAG_90DEG', 'CMD_VERIFY_PHASE_SHIFT'] }
-};
-let curFdir = 'nominal';
-function setFDIR(k) {
-  curFdir = k;
-  const s = FDIR_CASES[k];
-  document.getElementById('fdir-mode').textContent = s.m;
-  document.getElementById('fdir-dv').textContent = 'Δv: ' + s.dv;
-  document.getElementById('naive-val').textContent = s.nv;
-  document.getElementById('naive-desc').textContent = s.nd;
-  document.getElementById('adapt-val').textContent = s.av;
-  document.getElementById('adapt-desc').textContent = s.ad;
-  document.getElementById('cmd-list').innerHTML = s.c.map((x, i) => `<div class="bg-[#090b0f] border border-[#222a36] px-2 py-1 text-[#e6edf3]">0${i+1} // ${x}</div>`).join('');
+// Launch Sim
+let simTimer=null, simT=-15;
+function startLaunchSim(){
+  if(simTimer)return; document.getElementById('ops-state').textContent='COUNTING';
+  simTimer=setInterval(()=>{ simT++; document.getElementById('ops-clock').textContent=`T ${simT<0?'-':'+'} 00:${String(Math.abs(simT)).padStart(2,'0')}`;
+    if(simT>=0&&simT<=55){ document.getElementById('tel-alt').textContent=(Math.pow(simT,1.85)*0.31).toFixed(1)+' km'; document.getElementById('tel-vel').textContent=Math.min(7.65,simT*0.145).toFixed(2)+' km/s'; document.getElementById('tel-dr').textContent=(simT*simT*0.65).toFixed(1)+' km'; document.getElementById('tel-g').textContent=(1.4+simT*0.04).toFixed(2)+' G'; document.getElementById('ops-phase').textContent=simT<18?'STAGE 1 BURN':simT<32?'MAX-Q PASSED':simT<48?'MECO → STAGE 2':'SECO → DEPLOYED'; }
+    else if(simT>55){ clearInterval(simTimer); simTimer=null; document.getElementById('ops-state').textContent='ORBIT ACHIEVED'; }
+  },500);
 }
-setInterval(() => {
-  const s = FDIR_CASES[curFdir];
-  fdirChart.data.datasets[0].data.shift(); fdirChart.data.datasets[0].data.push(s.soc + (Math.random()-0.5)*2);
-  fdirChart.data.datasets[1].data.shift(); fdirChart.data.datasets[1].data.push(s.t + (Math.random()-0.5)*2);
-  fdirChart.update('none');
-}, 1000);
+function resetLaunchSim(){ clearInterval(simTimer); simTimer=null; simT=-15; document.getElementById('ops-clock').textContent='T - 00:15'; document.getElementById('ops-state').textContent='STANDBY'; }
+
+// FDIR
+const fdirChart = new Chart(document.getElementById('fdirChart'), { type:'line', data:{ labels:Array(15).fill(''), datasets:[{label:'SoC %',data:Array(15).fill(84),borderColor:'#38bdf8',borderWidth:1.5,pointRadius:0},{label:'Temp °C',data:Array(15).fill(36),borderColor:'#f97316',borderWidth:1.5,pointRadius:0}] }, options:{ responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#8b949e',boxWidth:8,font:{size:9}}}},scales:{x:{display:false},y:{min:0,max:100,grid:{color:'#161c26'},ticks:{color:'#64748b',font:{size:9}}}} } });
+const FDIR_C = { nominal:{s:84,t:36,nv:'96%',nd:'Burn nominal.',av:'99%',ad:'Single-impulse.',c:['CMD_SLEW_PROGRADE','CMD_BURN_0.35MS']}, eclipse:{s:17,t:34,nv:'14%',nd:'Shadow brownout.',av:'97%',ad:'Sunlit burn.',c:['CMD_PAYLOAD_OFF','CMD_WAIT_SUNLIGHT']}, thermal:{s:76,t:91,nv:'22%',nd:'Thermal runaway.',av:'96%',ad:'Split burns.',c:['CMD_PULSE_1','CMD_COOL_180S']}, drag:{s:68,t:24,nv:'0%',nd:'No propulsion.',av:'94%',ad:'Diff. Drag.',c:['CMD_PITCH_DRAG_90']} };
+let curF='nominal';
+function setFDIR(k){ curF=k; const c=FDIR_C[k]; document.getElementById('naive-val').textContent=c.nv; document.getElementById('naive-desc').textContent=c.nd; document.getElementById('adapt-val').textContent=c.av; document.getElementById('adapt-desc').textContent=c.ad; document.getElementById('cmd-list').innerHTML=c.c.map((x,i)=>`<div class="bg-[#06080c] border border-[#1e2633] px-2 py-1 text-white">0${i+1} // ${x}</div>`).join(''); }
+setInterval(()=>{ const c=FDIR_C[curF]; fdirChart.data.datasets[0].data.shift(); fdirChart.data.datasets[0].data.push(c.s+(Math.random()-0.5)*2); fdirChart.data.datasets[1].data.shift(); fdirChart.data.datasets[1].data.push(c.t+(Math.random()-0.5)*2); fdirChart.update('none'); },1000);
+
+// Real-Time Animation Loop
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = (now - lastFrame) / 1000; lastFrame = now;
+  simTime = new Date(simTime.getTime() + dt * 1000 * timeWarp);
+  const gmst = satellite.gstime(simTime);
+  const sun = getSun(simTime), moon = getMoon(simTime);
+  const sv = celVec(sun.ra, sun.dec, gmst, 5.4);
+  sunBody.position.copy(sv); sunLight.position.copy(sv.clone().normalize().multiplyScalar(10));
+  moonBody.position.copy(celVec(moon.ra, moon.dec, gmst, 2.8));
+  document.getElementById('hdr-moon').textContent = Math.round(((1 - Math.cos(moon.lam - sun.lam))/2)*100) + '%';
+
+  Object.values(layers).forEach(l => {
+    l.items.forEach((o, i) => {
+      const pv = satellite.propagate(o.sat, simTime);
+      if (pv.position) {
+        const gd = satellite.eciToGeodetic(pv.position, gmst);
+        const v = latLonToECEF(satellite.degreesLat(gd.latitude), satellite.degreesLong(gd.longitude), 1 + gd.height/R_EARTH_KM);
+        l.pos[i*3]=v.x; l.pos[i*3+1]=v.y; l.pos[i*3+2]=v.z;
+      }
+    });
+    l.pts.geometry.attributes.position.needsUpdate = true;
+  });
+
+  if (selectedSatObj) updateSelectedTelemetry();
+  controls.update(); renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => { camera.aspect=vp.clientWidth/vp.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(vp.clientWidth, vp.clientHeight); });
 
 // Boot
 setFDIR('nominal');
-loadEphemeris().then(() => {
-  fetchSpaceWeather().then(runLaunchAnalysis);
-  animate(performance.now());
-});
+fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json').then(r=>r.json()).then(d=>{ liveKp=parseFloat(d[d.length-1][1])||2.3; document.getElementById('hdr-kp').textContent=liveKp.toFixed(1); }).catch(()=>{});
+loadEphemeris().then(() => { runAnalysis(); animate(performance.now()); });
 </script>
 </body>
 </html>
