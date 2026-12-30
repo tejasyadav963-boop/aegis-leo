@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AEGIS-LEO v6.2 | Flight Dynamics, SDA &amp; Launch Commit Console</title>
+  <title>AEGIS-LEO v6.3 | Flight Dynamics, SDA &amp; Launch Commit Console</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -31,7 +31,7 @@
       <div class="flex items-center gap-2">
         <span class="w-2.5 h-2.5 bg-sky-500 inline-block"></span>
         <span class="font-semibold tracking-[0.16em] text-[14px] text-white uppercase">AEGIS-LEO</span>
-        <span class="text-[11px] mono text-[#8b949e] border border-[#1e2633] px-1.5 py-0.5">FDS-6.2</span>
+        <span class="text-[11px] mono text-[#8b949e] border border-[#1e2633] px-1.5 py-0.5">FDS-6.3</span>
       </div>
       <div class="hidden xl:flex items-center gap-4 mono text-[12px] text-[#8b949e]">
         <span><i id="led-tle" class="led bg-slate-500 mr-1.5"></i>TLE: <b id="src-tle" class="text-sky-400">LOADING...</b></span>
@@ -304,7 +304,7 @@ function copyMissionLink() {
   if (p.has('preset')) document.getElementById('craft-preset').value = p.get('preset');
 })();
 
-// Procedural Textures
+// Procedural Textures (Sun, Corona, Moon, and Guaranteed Fallback Clouds)
 function makeSunTex() {
   const c=document.createElement('canvas'); c.width=512; c.height=256; const x=c.getContext('2d');
   x.fillStyle='#ff8c00'; x.fillRect(0,0,512,256);
@@ -323,11 +323,20 @@ function makeMoonTex() {
   for(let i=0;i<280;i++){ const px=Math.random()*512, py=Math.random()*256, r=1+Math.random()*7; x.fillStyle='rgba(30,35,42,0.45)'; x.beginPath(); x.arc(px,py,r,0,6.28); x.fill(); }
   return new THREE.CanvasTexture(c);
 }
+function makeFallbackClouds() {
+  const c=document.createElement('canvas'); c.width=512; c.height=256; const ctx=c.getContext('2d');
+  ctx.clearRect(0,0,512,256);
+  for(let i=0;i<420;i++){
+    const px=Math.random()*512, py=20+Math.random()*216, rx=8+Math.random()*28, ry=4+Math.random()*12;
+    ctx.fillStyle=`rgba(255,255,255,${0.14+Math.random()*0.26})`;
+    ctx.beginPath(); ctx.ellipse(px,py,rx,ry,0,0,Math.PI*2); ctx.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}
 
 // Scene Setup
 const vp=document.getElementById('viewport'), scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(42,vp.clientWidth/vp.clientHeight,0.05,500);
-camera.position.set(5.4,1.8,4.4);
 const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(vp.clientWidth,vp.clientHeight); renderer.setPixelRatio(Math.min(window.devicePixelRatio,2)); vp.appendChild(renderer.domElement);
 const controls=new THREE.OrbitControls(camera,renderer.domElement); controls.enableDamping=true; controls.minDistance=1.4; controls.maxDistance=20;
 const sunLight=new THREE.DirectionalLight(0xfff7e6,1.55); scene.add(sunLight); scene.add(new THREE.AmbientLight(0x1e293b,0.45));
@@ -344,21 +353,20 @@ scene.add(sunBody);
 const eclipticRing=new THREE.Mesh(new THREE.RingGeometry(5.38,5.42,128),new THREE.MeshBasicMaterial({color:0x334155,side:THREE.DoubleSide,transparent:true,opacity:0.25}));
 eclipticRing.rotation.x=Math.PI/2; scene.add(eclipticRing);
 
-// Earth System Group (natural heliocentric revolution + axial tilt)
+// Earth System Group (rotates as one solid unit with gmst so continents, launchpad & satellites stay locked together)
 const earthSystem=new THREE.Group();
+earthSystem.rotation.z=23.44*Math.PI/180;
 scene.add(earthSystem);
 
 const earthMat=new THREE.MeshPhongMaterial({color:0xffffff,specular:0x1e293b,shininess:14});
 new THREE.TextureLoader().load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg',t=>{earthMat.map=t;earthMat.needsUpdate=true;},undefined,()=>{earthMat.color.setHex(0x13243a);});
 const earthMesh=new THREE.Mesh(new THREE.SphereGeometry(1,64,64),earthMat);
-earthMesh.rotation.z=23.44*Math.PI/180;
 earthSystem.add(earthMesh);
 
-// Moving Clouds Sphere (driven by live Open-Meteo cloud_cover & wind)
-const cloudsMat=new THREE.MeshPhongMaterial({transparent:true,opacity:0.45,depthWrite:false});
+// Moving Clouds Sphere (starts with procedural fallback, upgrades to PNG if reachable)
+const cloudsMat=new THREE.MeshPhongMaterial({map:makeFallbackClouds(),transparent:true,opacity:0.45,depthWrite:false});
 new THREE.TextureLoader().load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_clouds_1024.png',t=>{cloudsMat.map=t;cloudsMat.needsUpdate=true;});
 const cloudsMesh=new THREE.Mesh(new THREE.SphereGeometry(1.012,64,64),cloudsMat);
-cloudsMesh.rotation.z=23.44*Math.PI/180;
 earthSystem.add(cloudsMesh);
 
 earthSystem.add(new THREE.Mesh(new THREE.SphereGeometry(1.024,64,64),new THREE.MeshBasicMaterial({color:0x3b82f6,transparent:true,opacity:0.10,side:THREE.BackSide})));
@@ -495,7 +503,7 @@ function exportCDM() {
   const txt = [
     `CCSDS_CDM_VERS = 1.0`,
     `CREATION_DATE = ${new Date().toISOString()}`,
-    `ORIGINATOR = AEGIS-LEO-FDS-6.2 (SCREENING ONLY)`,
+    `ORIGINATOR = AEGIS-LEO-FDS-6.3 (SCREENING ONLY)`,
     `TCA = ${new Date(simTime.getTime()+2400000).toISOString()}`,
     `OBJECT1 = ${document.getElementById('hud-craft').textContent}`,
     `OBJECT2 = ${o.name} (NORAD ${o.sat.satnum})`,
@@ -516,7 +524,7 @@ function simulateBreakup() {
 }
 function clearBreakup() { if(breakupCloud){ earthSystem.remove(breakupCloud); breakupCloud=null; } }
 
-// Load CelesTrak JSON Ephemeris using satellite.js v6 json2satrec()
+// Auto-detects BOTH CelesTrak JSON (satellite.js v6) AND legacy TLE format
 async function loadEphemeris() {
   document.getElementById('src-tle').textContent = 'LOADING...';
   document.getElementById('src-tle').className = 'text-sky-400';
@@ -528,15 +536,19 @@ async function loadEphemeris() {
     const data = await res.json();
     const st = data.status || {};
 
-    const mk = (arr, grp) => (arr || [])
-      .filter(o => o && o.OBJECT_NAME)
-      .map(o => {
-        try {
+    const mk = (arr, grp) => (arr || []).map(o => {
+      try {
+        if (o && o.OBJECT_NAME) {
           const obj = { name: o.OBJECT_NAME, grp, sat: satellite.json2satrec(o) };
-          catalogFlat.push(obj);
-          return obj;
-        } catch { return null; }
-      }).filter(Boolean);
+          catalogFlat.push(obj); return obj;
+        }
+        if (o && o.l1 && o.l2) {
+          const obj = { name: o.name || 'UNKNOWN', grp, sat: satellite.twoline2satrec(o.l1, o.l2) };
+          catalogFlat.push(obj); return obj;
+        }
+      } catch {}
+      return null;
+    }).filter(Boolean);
 
     addLayer('stations', mk(data.stations, 'STATION'), 0xfacc15, 0.048);
     addLayer('cubesats', mk(data.cubesats, 'CUBESAT'), 0x38bdf8, 0.025);
@@ -544,13 +556,14 @@ async function loadEphemeris() {
     addLayer('debris', mk(data.debris, 'DEBRIS'), 0xef4444, 0.026);
     document.getElementById('obj-total').textContent = catalogFlat.length;
 
-    const allOk = ['stations','cubesats','constellations','debris'].every(k => st[k]?.ok);
+    const hasStatus = Object.keys(st).length > 0;
+    const allOk = hasStatus ? ['stations','cubesats','constellations','debris'].every(k => st[k]?.ok) : catalogFlat.length > 0;
     setBadge('src-tle', 'led-tle', allOk, data.updated_utc, catalogFlat.length === 0, 'loadEphemeris()');
 
     if (data.kp_index != null) {
       liveKp = Number(data.kp_index);
       document.getElementById('hdr-kp').textContent = liveKp.toFixed(1);
-      document.getElementById('led-kp').className = st.kp?.ok ? 'led bg-emerald-500 mr-1.5' : 'led bg-amber-400 mr-1.5';
+      document.getElementById('led-kp').className = (!hasStatus || st.kp?.ok) ? 'led bg-emerald-500 mr-1.5' : 'led bg-amber-400 mr-1.5';
     } else {
       document.getElementById('hdr-kp').textContent = 'N/A';
       document.getElementById('led-kp').className = 'led bg-red-500 mr-1.5';
@@ -625,7 +638,7 @@ async function runAnalysis() {
       wx={w10:d.current.wind_speed_10m,gust:d.current.wind_gusts_10m,pr:d.current.precipitation,cl:d.current.cloud_cover};
       setBadge('src-wx', 'led-wx', true, new Date().toISOString(), false);
       document.getElementById('cloud-pct').textContent=`${wx.cl}%`;
-      cloudsMat.opacity=Math.max(0.10,Math.min(0.88,wx.cl/100));
+      cloudsMat.opacity=Math.max(0.14,Math.min(0.88,wx.cl/100));
       window.liveWindSpeed=wx.w10;
     } else throw new Error('No current weather');
   }catch{
@@ -706,23 +719,27 @@ const FDIR_C={nominal:{s:84,t:36,nv:'96%',nd:'Burn nominal.',av:'99%',ad:'Single
 let curF='nominal'; function setFDIR(k){ curF=k; const c=FDIR_C[k]; document.getElementById('naive-val').textContent=c.nv; document.getElementById('naive-desc').textContent=c.nd; document.getElementById('adapt-val').textContent=c.av; document.getElementById('adapt-desc').textContent=c.ad; document.getElementById('cmd-list').innerHTML=c.c.map((x,i)=>`<div class="bg-[#06080c] border border-[#1e2633] px-2.5 py-1.5 text-white">0${i+1} // ${x}</div>`).join(''); }
 setInterval(()=>{ const c=FDIR_C[curF]; fdirChart.data.datasets[0].data.shift(); fdirChart.data.datasets[0].data.push(c.s+(Math.random()-0.5)*2); fdirChart.data.datasets[1].data.shift(); fdirChart.data.datasets[1].data.push(c.t+(Math.random()-0.5)*2); fdirChart.update('none'); },1000);
 
-// Animation Loop: Natural Earth Revolution + Sidereal Rotation + Live-Wind Clouds
+// Animation Loop: Aligned Real Revolution + Solid-Body Sidereal Rotation + Drifting Clouds
 function animate(now){
   requestAnimationFrame(animate);
   const dt=(now-lastFrame)/1000; lastFrame=now;
   simTime=new Date(simTime.getTime()+dt*1000*timeWarp);
   const gmst=satellite.gstime(simTime), sun=getSun(simTime), moon=getMoon(simTime);
 
-  const jd=getJD(simTime);
-  const revAngle=((jd-2451545.0)/365.25636)*Math.PI*2;
+  // Real Earth revolution around the Sun (aligned to actual solar longitude)
+  const earthOrbitAngle=sun.lam+Math.PI;
   sunBody.position.set(0,0,0);
-  earthSystem.position.set(Math.cos(revAngle)*5.4,0,Math.sin(revAngle)*5.4);
+  earthSystem.position.set(Math.cos(earthOrbitAngle)*5.4,0,-Math.sin(earthOrbitAngle)*5.4);
   sunLight.position.copy(earthSystem.position.clone().negate().normalize().multiplyScalar(10));
 
-  earthMesh.rotation.y=gmst;
-  cloudsMesh.rotation.y=gmst+(now*0.000018*(1+((window.liveWindSpeed||14)/60)));
+  // Real sidereal Earth rotation: rotate earthSystem as one unit so continents, pin & satellites stay locked
+  earthMesh.rotation.y=0;
+  earthSystem.rotation.y=gmst;
 
-  moonBody.position.copy(celVec(moon.ra,moon.dec,gmst,2.8));
+  // Clouds drift slightly faster than the surface (scaled by live Open-Meteo wind)
+  cloudsMesh.rotation.y=now*0.000018*(1+((window.liveWindSpeed||14)/60));
+
+  moonBody.position.copy(celVec(moon.ra,moon.dec,0,2.8));
   document.getElementById('hdr-moon').textContent=Math.round(((1-Math.cos(moon.lam-sun.lam))/2)*100)+'%';
   controls.target.copy(earthSystem.position);
 
@@ -732,8 +749,14 @@ function animate(now){
 }
 window.addEventListener('resize',()=>{ camera.aspect=vp.clientWidth/vp.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(vp.clientWidth,vp.clientHeight); });
 
-// Boot
+// Boot: Snap camera directly to Earth's real orbital position immediately
 setFDIR('nominal');
+const initSun=getSun(simTime);
+const initAngle=initSun.lam+Math.PI;
+earthSystem.position.set(Math.cos(initAngle)*5.4,0,-Math.sin(initAngle)*5.4);
+controls.target.copy(earthSystem.position);
+camera.position.copy(earthSystem.position.clone().add(new THREE.Vector3(0,1.4,3.8)));
+
 loadEphemeris().then(()=>{ runAnalysis(); animate(performance.now()); });
 </script>
 </body>
