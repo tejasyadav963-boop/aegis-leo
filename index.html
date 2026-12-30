@@ -465,6 +465,24 @@ function drawHorizonFootprint(lat, lon, altKm) {
 }
 
 function updateSelectedUI() {
+  <div class="grid grid-cols-2 gap-1.5 mt-2 pt-2 ht">
+      <a href="https://www.n2yo.com/satellite/?s=${encodeURIComponent(o.sat.satnum)}" target="_blank" rel="noopener noreferrer"
+         class="text-center py-1 bg-[#121822] border border-[#1e2633] hover:border-sky-500 text-sky-400 text-[11px] font-semibold">
+        N2YO ↗
+      </a>
+      <a href="https://db.satnogs.org/satellites/?q=${encodeURIComponent(o.sat.satnum)}" target="_blank" rel="noopener noreferrer"
+         class="text-center py-1 bg-[#121822] border border-[#1e2633] hover:border-emerald-500 text-emerald-400 text-[11px] font-semibold">
+        SATNOGS ↗
+      </a>
+      <a href="https://celestrak.org/NORAD/elements/gp.php?CATNR=${encodeURIComponent(o.sat.satnum)}&FORMAT=json" target="_blank" rel="noopener noreferrer"
+         class="text-center py-1 bg-[#121822] border border-[#1e2633] hover:border-amber-500 text-amber-400 text-[11px] font-semibold">
+        CELESTRAK ↗
+      </a>
+      <a href="https://www.heavens-above.com/orbit.aspx?satid=${encodeURIComponent(o.sat.satnum)}" target="_blank" rel="noopener noreferrer"
+         class="text-center py-1 bg-[#121822] border border-[#1e2633] hover:border-violet-500 text-violet-400 text-[11px] font-semibold">
+        HEAVENS-ABOVE ↗
+      </a>
+    </div>
   if (!selectedSatObj) return;
   const o=selectedSatObj, pv=satellite.propagate(o.sat,simTime); if(!pv.position) return;
   const gmst=satellite.gstime(simTime), gd=satellite.eciToGeodetic(pv.position,gmst);
